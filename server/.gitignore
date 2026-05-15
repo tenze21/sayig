@@ -1,0 +1,20 @@
+node_modules/
+
+dist/
+tsconfig.tsbuildinfo
+
+# Environment variables
+.env
+.env.*
+.env.local
+.env.*.local
+
+# Logs
+logs/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+sequelize-data.json
