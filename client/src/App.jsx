@@ -30,6 +30,7 @@ function App() {
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [savedSignatureUrl, setSavedSignatureUrl] = useState('')
+  const [activeTab, setActiveTab] = useState('create')
 
   const signaturePreview = useMemo(() => {
     if (!form.signatureImage) return ''
@@ -144,51 +145,17 @@ function App() {
     return (
       <main className="app-shell">
         <Header onSignOut={handleSignOut} user={user} />
-        <section className="workspace">
-          <div className="welcome-panel">
-            <p className="eyebrow">Sayig account</p>
-            <h1>Ready to sign documents</h1>
-            <p className="lede">
-              Upload a PDF when document signing is added next. Your signing account is already set up.
-            </p>
-            {status && <p className="success-message">{status}</p>}
-          </div>
-
-          <div className="info-grid">
-            <section className="account-panel">
-              <div>
-                <p className="panel-label">Email</p>
-                <p className="panel-value">{user.email}</p>
-              </div>
-              <div>
-                <p className="panel-label">Signing address</p>
-                <p className="address">{user.publicAddress}</p>
-              </div>
-            </section>
-
-            <section className="signature-panel">
-              <div className="panel-heading">
-                <div>
-                  <p className="panel-label">Signature image</p>
-                  <h2>{user.hasSignatureImage ? 'Saved signature' : 'No image uploaded'}</h2>
-                </div>
-                <span className={user.hasSignatureImage ? 'status-pill active' : 'status-pill'}>
-                  {user.hasSignatureImage ? 'Available' : 'Missing'}
-                </span>
-              </div>
-
-              <div className="signature-frame">
-                {savedSignatureUrl ? (
-                  <img src={savedSignatureUrl} alt="Uploaded signature" />
-                ) : user.hasSignatureImage ? (
-                  <p>Loading your signature image...</p>
-                ) : (
-                  <p>Add a signature image during registration to place it on signed PDFs later.</p>
-                )}
-              </div>
-            </section>
-          </div>
-        </section>
+        <div className="dashboard-layout">
+          <Sidebar activeTab={activeTab} onTabChange={setActiveTab} user={user} />
+          <section className="workspace">
+            {status && <p className="success-message workspace-message">{status}</p>}
+            {activeTab === 'create' ? (
+              <CreateDocumentPage />
+            ) : (
+              <ProfilePage user={user} savedSignatureUrl={savedSignatureUrl} />
+            )}
+          </section>
+        </div>
       </main>
     )
   }
@@ -316,6 +283,150 @@ function Header({ user, onSignOut }) {
       </button>
     </header>
   )
+}
+
+function Sidebar({ activeTab, onTabChange, user }) {
+  return (
+    <aside className="sidebar" aria-label="Main navigation">
+      <div className="sidebar-profile">
+        <DefaultAvatar email={user.email} />
+        <div>
+          <strong>{getDisplayName(user.email)}</strong>
+          <span>Signing account</span>
+        </div>
+      </div>
+
+      <nav className="sidebar-nav">
+        <button
+          type="button"
+          className={activeTab === 'create' ? 'nav-item active' : 'nav-item'}
+          onClick={() => onTabChange('create')}
+        >
+          <span className="nav-icon" aria-hidden="true">+</span>
+          <span>Create document</span>
+        </button>
+        <button
+          type="button"
+          className={activeTab === 'profile' ? 'nav-item active' : 'nav-item'}
+          onClick={() => onTabChange('profile')}
+        >
+          <span className="nav-icon" aria-hidden="true">o</span>
+          <span>Profile</span>
+        </button>
+      </nav>
+
+      <div className="sidebar-note">
+        <span>Next</span>
+        <p>Document upload, preview, and signing actions will appear here as the workflow grows.</p>
+      </div>
+    </aside>
+  )
+}
+
+function CreateDocumentPage() {
+  return (
+    <div className="content-stack">
+      <section className="hero-panel">
+        <div>
+          <p className="eyebrow">Dashboard</p>
+          <h1>Create a signed document</h1>
+          <p className="lede">
+            Start with a PDF, place your saved signature, and prepare a verifiable digital signature.
+          </p>
+        </div>
+        <div className="document-illustration" aria-hidden="true">
+          <div className="paper-sheet">
+            <span></span>
+            <span></span>
+            <span></span>
+            <div className="signature-line"></div>
+          </div>
+        </div>
+      </section>
+
+      <section className="create-panel">
+        <div className="drop-zone">
+          <div className="upload-symbol" aria-hidden="true">^</div>
+          <h2>PDF upload coming next</h2>
+          <p>
+            This space is reserved for the document creation flow. Once the PDF signer is connected,
+            this will become the upload and signing workspace.
+          </p>
+          <button type="button" className="primary-action" disabled>
+            Select PDF
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function ProfilePage({ user, savedSignatureUrl }) {
+  return (
+    <div className="content-stack">
+      <section className="profile-hero">
+        <DefaultAvatar email={user.email} large />
+        <div>
+          <p className="eyebrow">Profile</p>
+          <h1>{getDisplayName(user.email)}</h1>
+          <p className="lede">Your profile and signing details are ready for document workflows.</p>
+        </div>
+      </section>
+
+      <div className="info-grid">
+        <section className="account-panel">
+          <div>
+            <p className="panel-label">Email</p>
+            <p className="panel-value">{user.email}</p>
+          </div>
+          <div>
+            <p className="panel-label">Default role</p>
+            <p className="panel-value">Citizen signer</p>
+          </div>
+          <div>
+            <p className="panel-label">Signing address</p>
+            <p className="address">{user.publicAddress}</p>
+          </div>
+        </section>
+
+        <section className="signature-panel">
+          <div className="panel-heading">
+            <div>
+              <p className="panel-label">Signature image</p>
+              <h2>{user.hasSignatureImage ? 'Saved signature' : 'No image uploaded'}</h2>
+            </div>
+            <span className={user.hasSignatureImage ? 'status-pill active' : 'status-pill'}>
+              {user.hasSignatureImage ? 'Available' : 'Missing'}
+            </span>
+          </div>
+
+          <div className="signature-frame">
+            {savedSignatureUrl ? (
+              <img src={savedSignatureUrl} alt="Uploaded signature" />
+            ) : user.hasSignatureImage ? (
+              <p>Loading your signature image...</p>
+            ) : (
+              <p>Add a signature image during registration to place it on signed PDFs later.</p>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function DefaultAvatar({ email, large = false }) {
+  const initial = email.trim().charAt(0).toUpperCase() || 'S'
+
+  return (
+    <div className={large ? 'default-avatar large' : 'default-avatar'} aria-hidden="true">
+      {initial}
+    </div>
+  )
+}
+
+function getDisplayName(email) {
+  return email.split('@')[0] || 'Sayig user'
 }
 
 export default App

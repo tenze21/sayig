@@ -1,6 +1,8 @@
 /* eslint-disable no-console */
 import { Sequelize } from "sequelize";
 import env from "./env";
+import { initDocumentModel } from "../database/models/document.model";
+import { initSignatureRequestModel } from "../database/models/signature-request.model";
 import { initUserModel } from "../database/models/user.model";
 
 export const sequelize = new Sequelize({
@@ -31,6 +33,8 @@ export const sequelize = new Sequelize({
 });
 
 initUserModel(sequelize);
+initDocumentModel(sequelize);
+initSignatureRequestModel(sequelize);
 
 export async function testConnection(): Promise<void> {
   try {

@@ -1,6 +1,8 @@
 .auth-layout,
 .app-shell {
   min-height: 100svh;
+  display: flex;
+  flex-direction: column;
   background:
     linear-gradient(135deg, rgba(24, 95, 88, 0.08), transparent 42%),
     linear-gradient(315deg, rgba(196, 49, 63, 0.08), transparent 38%),
@@ -49,7 +51,8 @@
 }
 
 .intro h1,
-.welcome-panel h1 {
+.hero-panel h1,
+.profile-hero h1 {
   max-width: 720px;
   margin: 0 0 18px;
   color: var(--ink);
@@ -67,7 +70,10 @@
 
 .auth-panel,
 .account-panel,
-.signature-panel {
+.signature-panel,
+.create-panel,
+.hero-panel,
+.profile-hero {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.92);
@@ -225,6 +231,9 @@ input:focus {
 }
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -256,14 +265,219 @@ input:focus {
   font-size: 13px;
 }
 
-.workspace {
-  width: min(1120px, calc(100% - 40px));
-  margin: 0 auto;
-  padding: 52px 0;
+.dashboard-layout {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  flex: 1;
 }
 
-.welcome-panel {
-  margin-bottom: 26px;
+.sidebar {
+  position: sticky;
+  top: 77px;
+  align-self: start;
+  display: flex;
+  height: calc(100svh - 77px);
+  flex-direction: column;
+  gap: 24px;
+  border-right: 1px solid var(--border);
+  background: rgba(250, 249, 245, 0.86);
+  padding: 24px;
+}
+
+.sidebar-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-profile strong,
+.sidebar-profile span {
+  display: block;
+}
+
+.sidebar-profile strong {
+  max-width: 168px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-profile span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.default-avatar {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(24, 95, 88, 0.18);
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, rgba(24, 95, 88, 0.18), rgba(196, 49, 63, 0.12)),
+    #fff;
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.default-avatar.large {
+  width: 92px;
+  height: 92px;
+  font-size: 38px;
+}
+
+.sidebar-nav {
+  display: grid;
+  gap: 8px;
+}
+
+.nav-item {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+}
+
+.nav-item.active {
+  border-color: rgba(24, 95, 88, 0.16);
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 10px 24px rgba(24, 39, 75, 0.08);
+}
+
+.nav-icon {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 900;
+}
+
+.sidebar-note {
+  margin-top: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.74);
+  padding: 14px;
+}
+
+.sidebar-note span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.sidebar-note p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workspace {
+  width: min(1120px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 32px 0 48px;
+}
+
+.workspace-message {
+  margin-bottom: 18px;
+}
+
+.content-stack {
+  display: grid;
+  gap: 20px;
+}
+
+.hero-panel,
+.profile-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 30px;
+  overflow: hidden;
+}
+
+.hero-panel {
+  min-height: 260px;
+}
+
+.profile-hero {
+  justify-content: flex-start;
+}
+
+.document-illustration {
+  display: grid;
+  width: 220px;
+  min-width: 180px;
+  place-items: center;
+}
+
+.paper-sheet {
+  width: 152px;
+  min-height: 196px;
+  border: 1px solid #d9d3c6;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 18px 18px 0 rgba(24, 95, 88, 0.08);
+  padding: 24px 18px;
+  transform: rotate(3deg);
+}
+
+.paper-sheet span {
+  display: block;
+  height: 9px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  background: #e5e1d7;
+}
+
+.paper-sheet span:nth-child(1) {
+  width: 72%;
+  background: rgba(24, 95, 88, 0.22);
+}
+
+.paper-sheet span:nth-child(2) {
+  width: 100%;
+}
+
+.paper-sheet span:nth-child(3) {
+  width: 86%;
+}
+
+.signature-line {
+  width: 78%;
+  height: 26px;
+  margin-top: 52px;
+  border-bottom: 2px solid rgba(196, 49, 63, 0.44);
+  border-radius: 50%;
 }
 
 .info-grid {
@@ -359,6 +573,47 @@ input:focus {
   object-fit: contain;
 }
 
+.create-panel {
+  padding: 24px;
+}
+
+.drop-zone {
+  display: grid;
+  min-height: 340px;
+  place-items: center;
+  border: 1px dashed #aeb9b3;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.58);
+  padding: 34px 20px;
+  text-align: center;
+}
+
+.upload-symbol {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 18px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 30px;
+  font-weight: 900;
+}
+
+.drop-zone h2 {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-size: 26px;
+}
+
+.drop-zone p {
+  max-width: 520px;
+  margin-bottom: 22px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
 @media (max-width: 860px) {
   .auth-layout {
     grid-template-columns: 1fr;
@@ -367,8 +622,37 @@ input:focus {
   }
 
   .intro h1,
-  .welcome-panel h1 {
+  .hero-panel h1,
+  .profile-hero h1 {
     font-size: 38px;
+  }
+
+  .dashboard-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-nav {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .sidebar-note {
+    display: none;
+  }
+
+  .hero-panel {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .document-illustration {
+    width: 100%;
   }
 
   .info-grid {
@@ -394,5 +678,22 @@ input:focus {
   .workspace {
     width: min(100% - 28px, 1120px);
     padding: 32px 0;
+  }
+
+  .hero-panel,
+  .profile-hero,
+  .account-panel,
+  .signature-panel,
+  .create-panel {
+    padding: 20px;
+  }
+
+  .profile-hero {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .sidebar-nav {
+    grid-template-columns: 1fr;
   }
 }
