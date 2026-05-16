@@ -319,6 +319,17 @@ async function verifyEnvelopeSignature(document: Document) {
   return recovered.toLowerCase() === document.verificationSignerAddress.toLowerCase();
 }
 
+function getEnvelopeSignedAt(document: Document): string | null {
+  const envelope = document.verificationEnvelope as {
+    document?: {
+      signedAt?: unknown;
+    };
+  } | null;
+  const signedAt = envelope?.document?.signedAt;
+
+  return typeof signedAt === "string" ? signedAt : null;
+}
+
 export async function verifyUploadedDocument(file: Express.Multer.File) {
   const documentHash = sha256Hex(file.buffer);
   const document = await Document.findOne({
@@ -343,6 +354,7 @@ export async function verifyUploadedDocument(file: Express.Multer.File) {
     verification: {
       envelopeHash: document.verificationEnvelopeHash,
       envelope: document.verificationEnvelope,
+      signedAt: getEnvelopeSignedAt(document),
       signature: document.verificationSignature,
       signerAddress: document.verificationSignerAddress,
       signatureValid: await verifyEnvelopeSignature(document),

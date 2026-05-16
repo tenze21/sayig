@@ -77,7 +77,11 @@ type VerificationResult = {
   verification?: {
     envelopeHash?: string
     signatureValid?: boolean
+    signedAt?: string
     envelope?: {
+      document?: {
+        signedAt?: string
+      }
       signatureRequest?: {
         signerFullName?: string
         signerHolderDid?: string
@@ -1308,6 +1312,8 @@ export function VerifyDocumentPage() {
     }
   }
 
+  const signedAt = result?.verification?.signedAt ?? result?.verification?.envelope?.document?.signedAt
+
   return (
     <div className="mt-6 grid gap-6">
       <HeroPanel
@@ -1367,6 +1373,10 @@ export function VerifyDocumentPage() {
                       <VerificationItem
                         label="Signer name"
                         value={result.verification?.envelope?.signatureRequest?.signerFullName ?? 'Not recorded'}
+                      />
+                      <VerificationItem
+                        label="Signed at"
+                        value={formatVerificationTimestamp(signedAt)}
                       />
                     </dl>
                   </div>
@@ -1882,6 +1892,18 @@ function ProfileField({ label, value }: { label: string; value?: string }) {
       <p className="mt-2 break-words text-xl font-bold text-ink">{value}</p>
     </div>
   )
+}
+
+function formatVerificationTimestamp(value?: string) {
+  if (!value) return 'Not recorded'
+
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
 }
 
 function VerificationItem({ label, value }: { label: string; value: string }) {
