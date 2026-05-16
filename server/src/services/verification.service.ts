@@ -154,6 +154,11 @@ function publicClient(rpcUrl: string, chainId: number) {
   });
 }
 
+async function hasContractBytecode(rpcUrl: string, chainId: number, contractAddress: Address) {
+  const bytecode = await publicClient(rpcUrl, chainId).getBytecode({ address: contractAddress });
+  return Boolean(bytecode && bytecode !== "0x");
+}
+
 function buildEnvelope(document: Document, signatureRequest: SignatureRequest): VerificationEnvelope {
   if (!signatureRequest.signedAt) {
     throw new HttpError(409, "Signature request has not been signed.");
@@ -216,8 +221,16 @@ async function anchorEnvelope(envelopeHash: string, documentHash: string): Promi
     transport: http(config.rpcUrl),
   });
   const client = publicClient(config.rpcUrl, config.chainId);
+
+  const contractAddress = config.contractAddress as Address;
+  const hasBytecode = await hasContractBytecode(config.rpcUrl, config.chainId, contractAddress);
+
+  if (!hasBytecode) {
+    throw new Error(`No anchor contract bytecode found at ${config.contractAddress} on chain ${config.chainId}.`);
+  }
+
   const txHash = await walletClient.writeContract({
-    address: config.contractAddress,
+    address: contractAddress,
     abi: ANCHOR_ABI,
     functionName: "anchorDocument",
     args: [envelopeHashBytes, documentHashBytes],
@@ -287,8 +300,21 @@ async function readAnchor(document: Document) {
     };
   }
 
+  const contractAddress = document.anchorContractAddress as Address;
+  const hasBytecode = await hasContractBytecode(rpcUrl, document.anchorChainId, contractAddress);
+
+  if (!hasBytecode) {
+    return {
+      checked: false,
+      reason: `No anchor contract bytecode found at ${document.anchorContractAddress} on chain ${document.anchorChainId}.`,
+      transactionHash: document.anchorTransactionHash,
+      chainId: document.anchorChainId,
+      contractAddress: document.anchorContractAddress,
+    };
+  }
+
   const anchor = await publicClient(rpcUrl, document.anchorChainId).readContract({
-    address: document.anchorContractAddress as Address,
+    address: contractAddress,
     abi: ANCHOR_ABI,
     functionName: "getAnchor",
     args: [toBytes32(document.verificationEnvelopeHash)],
