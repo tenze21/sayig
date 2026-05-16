@@ -3,43 +3,31 @@
 /** @type {import("sequelize-cli").Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
-    await queryInterface.addColumn("documents", "verification_envelope_hash", {
-      type: Sequelize.STRING(64),
-      allowNull: true,
-    });
+    const table = await queryInterface.describeTable("documents");
 
-    await queryInterface.addColumn("documents", "verification_envelope", {
-      type: Sequelize.JSONB,
-      allowNull: true,
-    });
+    const columns = {
+      verification_envelope_hash: { type: Sequelize.STRING(64), allowNull: true },
+      verification_envelope: { type: Sequelize.JSONB, allowNull: true },
+      verification_signature: { type: Sequelize.TEXT, allowNull: true },
+      verification_signer_address: { type: Sequelize.STRING(42), allowNull: true },
+      anchor_chain_id: { type: Sequelize.INTEGER, allowNull: true },
+      anchor_contract_address: { type: Sequelize.STRING(42), allowNull: true },
+      anchor_transaction_hash: { type: Sequelize.STRING(66), allowNull: true },
+    };
 
-    await queryInterface.addColumn("documents", "verification_signature", {
-      type: Sequelize.TEXT,
-      allowNull: true,
-    });
+    for (const [name, definition] of Object.entries(columns)) {
+      if (!table[name]) {
+        await queryInterface.addColumn("documents", name, definition);
+      }
+    }
 
-    await queryInterface.addColumn("documents", "verification_signer_address", {
-      type: Sequelize.STRING(42),
-      allowNull: true,
-    });
-
-    await queryInterface.addColumn("documents", "anchor_chain_id", {
-      type: Sequelize.INTEGER,
-      allowNull: true,
-    });
-
-    await queryInterface.addColumn("documents", "anchor_contract_address", {
-      type: Sequelize.STRING(42),
-      allowNull: true,
-    });
-
-    await queryInterface.addColumn("documents", "anchor_transaction_hash", {
-      type: Sequelize.STRING(66),
-      allowNull: true,
-    });
-
-    await queryInterface.addIndex("documents", ["sha256_hash"]);
-    await queryInterface.addIndex("documents", ["verification_envelope_hash"]);
+    const indexes = await queryInterface.showIndex("documents");
+    if (!indexes.some((index) => index.name === "documents_sha256_hash")) {
+      await queryInterface.addIndex("documents", ["sha256_hash"]);
+    }
+    if (!indexes.some((index) => index.name === "documents_verification_envelope_hash")) {
+      await queryInterface.addIndex("documents", ["verification_envelope_hash"]);
+    }
   },
 
   async down(queryInterface) {

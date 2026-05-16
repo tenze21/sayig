@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as pdfjsLib from 'pdfjs-dist'
+import { PDFDocument } from 'pdf-lib'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url'
 import './App.css'
 
@@ -304,6 +305,128 @@ function roundPoint(value) {
   return Math.round(value * 100) / 100
 }
 
+function bytesToBase64Url(bytes) {
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/u, '')
+}
+
+function base64UrlToBytes(value) {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=')
+  return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0))
+}
+
+function generateDocumentSecret() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  return `sayig-v1_${bytesToBase64Url(bytes)}`
+}
+
+function parseDocumentSecret(secret) {
+  const trimmed = secret.trim()
+  if (!trimmed.startsWith('sayig-v1_')) {
+    throw new Error('Enter a valid Sayig document secret.')
+  }
+
+  const bytes = base64UrlToBytes(trimmed.slice('sayig-v1_'.length))
+  if (bytes.length !== 32) {
+    throw new Error('Enter a valid Sayig document secret.')
+  }
+
+  return bytes
+}
+
+async function deriveDocumentKey(secret, salt) {
+  const keyMaterial = await crypto.subtle.importKey('raw', parseDocumentSecret(secret), 'HKDF', false, [
+    'deriveKey',
+  ])
+
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt,
+      info: new TextEncoder().encode('sayig document encryption v1'),
+    },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  )
+}
+
+async function encryptBytes(bytes, secret) {
+  const salt = crypto.getRandomValues(new Uint8Array(32))
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const key = await deriveDocumentKey(secret, salt)
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes)
+
+  return {
+    bytes: new Uint8Array(ciphertext),
+    algorithm: 'AES-256-GCM-HKDF-SHA256',
+    salt: bytesToBase64Url(salt),
+    iv: bytesToBase64Url(iv),
+  }
+}
+
+async function decryptBytes(bytes, secret, metadata) {
+  const key = await deriveDocumentKey(secret, base64UrlToBytes(metadata.encryptionSalt))
+  const plaintext = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: base64UrlToBytes(metadata.encryptionIv) },
+    key,
+    bytes,
+  )
+
+  return new Uint8Array(plaintext)
+}
+
+async function sha256Hex(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function dataUrlToBytes(value) {
+  const match = /^data:([^;]+);base64,(.+)$/iu.exec(value.trim())
+  const base64 = match ? match[2] : value.trim()
+  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+}
+
+async function embedSignatureImage(pdf, signatureValue) {
+  const bytes = dataUrlToBytes(signatureValue)
+
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return pdf.embedJpg(bytes)
+  }
+
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return pdf.embedPng(bytes)
+  }
+
+  try {
+    return await pdf.embedPng(bytes)
+  } catch {
+    return pdf.embedJpg(bytes)
+  }
+}
+
+async function stampSignatureOnPdf(pdfBytes, signatureValue, placement) {
+  const pdf = await PDFDocument.load(pdfBytes)
+  const page = pdf.getPage(placement.pageNumber - 1)
+  const signatureImage = await embedSignatureImage(pdf, signatureValue)
+
+  page.drawImage(signatureImage, {
+    x: placement.x,
+    y: placement.y,
+    width: placement.width,
+    height: placement.height,
+  })
+
+  return new Uint8Array(await pdf.save())
+}
+
 function Header({ user, onSignOut }) {
   return (
     <header className="topbar">
@@ -391,6 +514,7 @@ function CreateDocumentPage({ token }) {
   const [createStatus, setCreateStatus] = useState('')
   const [createError, setCreateError] = useState('')
   const [isSending, setIsSending] = useState(false)
+  const [createdSecret, setCreatedSecret] = useState('')
 
   useEffect(() => {
     if (!pdfDoc) return
@@ -441,6 +565,7 @@ function CreateDocumentPage({ token }) {
     setPlacement(null)
     setCreateStatus('')
     setCreateError('')
+    setCreatedSecret('')
 
     if (!file) return
 
@@ -543,8 +668,11 @@ function CreateDocumentPage({ token }) {
     setIsSending(true)
 
     try {
+      const documentSecret = generateDocumentSecret()
+      const plaintextBytes = new Uint8Array(await pdfFile.arrayBuffer())
+      const encrypted = await encryptBytes(plaintextBytes, documentSecret)
       const body = new FormData()
-      body.append('document', pdfFile)
+      body.append('document', new Blob([encrypted.bytes], { type: 'application/octet-stream' }), `${pdfFile.name}.encrypted`)
       body.append('title', title || pdfFile.name.replace(/\.pdf$/i, ''))
       body.append('signerEmail', signerEmail)
       body.append('pageNumber', String(pdfPlacement.pageNumber))
@@ -552,6 +680,12 @@ function CreateDocumentPage({ token }) {
       body.append('y', String(pdfPlacement.y))
       body.append('width', String(pdfPlacement.width))
       body.append('height', String(pdfPlacement.height))
+      body.append('pageWidth', String(pageSize.width))
+      body.append('pageHeight', String(pageSize.height))
+      body.append('pageCount', String(pageCount))
+      body.append('encryptionAlgorithm', encrypted.algorithm)
+      body.append('encryptionSalt', encrypted.salt)
+      body.append('encryptionIv', encrypted.iv)
 
       const result = await authRequest('/documents', token, {
         method: 'POST',
@@ -559,6 +693,7 @@ function CreateDocumentPage({ token }) {
       })
 
       setCreateStatus(`Signature request sent to ${result.signatureRequest.signerEmail}.`)
+      setCreatedSecret(documentSecret)
       setTitle('')
       setSignerEmail('')
       setPdfFile(null)
@@ -635,6 +770,13 @@ function CreateDocumentPage({ token }) {
 
           {createError && <p className="error-message">{createError}</p>}
           {createStatus && <p className="success-message">{createStatus}</p>}
+          {createdSecret && (
+            <div className="secret-panel">
+              <p className="panel-label">Document secret</p>
+              <code>{createdSecret}</code>
+              <p>Save this secret and share it with the signer through a secure channel. Sayig cannot recover it.</p>
+            </div>
+          )}
 
           <button className="primary-action" type="submit" disabled={isSending}>
             {isSending ? 'Sending request...' : 'Send signature request'}
@@ -713,6 +855,8 @@ function SignatureRequestsPage({ token }) {
   const [ndiProof, setNdiProof] = useState(null)
   const [signingRequestId, setSigningRequestId] = useState('')
   const [signingStatus, setSigningStatus] = useState('')
+  const [documentSecret, setDocumentSecret] = useState('')
+  const [decryptedPdfBytes, setDecryptedPdfBytes] = useState(null)
 
   const loadRequests = useCallback(async () => {
     setIsLoading(true)
@@ -738,23 +882,63 @@ function SignatureRequestsPage({ token }) {
     }
   }, [pdfUrl])
 
+  const completeBrowserSideSigning = useCallback(async (signatureRequest, signatureImage) => {
+    try {
+      if (!decryptedPdfBytes) {
+        throw new Error('The decrypted PDF is no longer available. Review the document again.')
+      }
+
+      const signedPdfBytes = await stampSignatureOnPdf(
+        decryptedPdfBytes,
+        signatureImage,
+        signatureRequest.placement,
+      )
+      const plaintextSha256Hash = await sha256Hex(signedPdfBytes)
+      const encrypted = await encryptBytes(signedPdfBytes, documentSecret)
+      const body = new FormData()
+      body.append(
+        'document',
+        new Blob([encrypted.bytes], { type: 'application/octet-stream' }),
+        `${signatureRequest.document?.originalFilename ?? 'signed.pdf'}.encrypted`,
+      )
+      body.append('plaintextSha256Hash', plaintextSha256Hash)
+      body.append('encryptionAlgorithm', encrypted.algorithm)
+      body.append('encryptionSalt', encrypted.salt)
+      body.append('encryptionIv', encrypted.iv)
+
+      const data = await authRequest(`/signature-requests/${signatureRequest.id}/complete`, token, {
+        method: 'POST',
+        body,
+      })
+
+      setSelectedRequest(data.signatureRequest)
+      setSigningRequestId('')
+      setSigningStatus('Signature added and encrypted PDF stored.')
+      await loadRequests()
+
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl)
+      setPdfUrl(URL.createObjectURL(new Blob([signedPdfBytes], { type: 'application/pdf' })))
+      setDecryptedPdfBytes(signedPdfBytes)
+    } catch (completeError) {
+      setSigningRequestId('')
+      setSigningStatus('')
+      setError(completeError.message)
+    }
+  }, [decryptedPdfBytes, documentSecret, loadRequests, pdfUrl, token])
+
   useEffect(() => {
     if (!signingRequestId) return undefined
 
     const interval = window.setInterval(async () => {
       try {
-        const data = await authRequest(`/signature-requests/${signingRequestId}`, token)
+        const data = await authRequest(`/signature-requests/${signingRequestId}/sign/ndi-result`, token)
         setSelectedRequest(data.signatureRequest)
 
-        if (data.signatureRequest.status === 'signed') {
+        if (data.ready) {
           window.clearInterval(interval)
-          setSigningRequestId('')
-          setSigningStatus('Signature added to the PDF.')
+          setSigningStatus('NDI signature received. Finalizing encrypted PDF...')
+          await completeBrowserSideSigning(data.signatureRequest, data.signatureImage)
           setNdiProof(null)
-          await loadRequests()
-
-          if (pdfUrl) URL.revokeObjectURL(pdfUrl)
-          setPdfUrl('')
         }
       } catch (pollError) {
         window.clearInterval(interval)
@@ -764,12 +948,16 @@ function SignatureRequestsPage({ token }) {
     }, 5000)
 
     return () => window.clearInterval(interval)
-  }, [loadRequests, pdfUrl, signingRequestId, token])
+  }, [completeBrowserSideSigning, signingRequestId, token])
 
   async function openDocument(signatureRequest) {
     setError('')
 
     try {
+      if (!documentSecret.trim()) {
+        throw new Error('Enter the document secret to decrypt this PDF.')
+      }
+
       const response = await fetch(`${API_BASE_URL}/documents/${signatureRequest.documentId}/pdf`, {
         headers: {
           authorization: `Bearer ${token}`,
@@ -781,9 +969,11 @@ function SignatureRequestsPage({ token }) {
         throw new Error(message || 'Could not load the PDF.')
       }
 
-      const blob = await response.blob()
+      const encryptedBytes = new Uint8Array(await response.arrayBuffer())
+      const plaintextBytes = await decryptBytes(encryptedBytes, documentSecret, signatureRequest.document)
       if (pdfUrl) URL.revokeObjectURL(pdfUrl)
-      setPdfUrl(URL.createObjectURL(blob))
+      setPdfUrl(URL.createObjectURL(new Blob([plaintextBytes], { type: 'application/pdf' })))
+      setDecryptedPdfBytes(plaintextBytes)
       setSelectedRequest(signatureRequest)
       setSigningStatus('')
     } catch (openError) {
@@ -796,6 +986,10 @@ function SignatureRequestsPage({ token }) {
     setSigningStatus('Waiting for NDI wallet approval...')
 
     try {
+      if (!decryptedPdfBytes || selectedRequest?.id !== signatureRequest.id) {
+        throw new Error('Review and decrypt the document before signing.')
+      }
+
       const data = await authRequest(`/signature-requests/${signatureRequest.id}/sign/ndi`, token, {
         method: 'POST',
       })
@@ -850,6 +1044,16 @@ function SignatureRequestsPage({ token }) {
               Refresh
             </button>
           </div>
+
+          <label className="secret-input">
+            Document secret
+            <input
+              value={documentSecret}
+              onChange={(event) => setDocumentSecret(event.target.value)}
+              placeholder="sayig-v1_..."
+              autoComplete="off"
+            />
+          </label>
 
           {error && <p className="error-message">{error}</p>}
           {isLoading && <p className="muted-copy">Loading requests...</p>}

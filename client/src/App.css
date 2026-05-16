@@ -918,6 +918,38 @@ input:focus {
   padding: 18px;
 }
 
+.secret-panel {
+  display: grid;
+  gap: 8px;
+  border: 1px solid rgba(24, 95, 88, 0.28);
+  border-radius: 8px;
+  background: #f5fbf8;
+  padding: 14px;
+}
+
+.secret-panel code {
+  display: block;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.secret-panel p:not(.panel-label) {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.secret-input {
+  display: grid;
+  gap: 7px;
+  margin-top: 16px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+
 .verify-stack.compact {
   display: grid;
   gap: 18px;

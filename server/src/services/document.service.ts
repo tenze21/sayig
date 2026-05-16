@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { Op } from "sequelize";
-import { PDFDocument } from "pdf-lib";
 import { sequelize } from "../config/database";
 import { Document } from "../database/models/document.model";
 import { SignatureRequest } from "../database/models/signature-request.model";
@@ -13,6 +12,8 @@ interface PlacementInput {
   y: number;
   width: number;
   height: number;
+  pageWidth: number;
+  pageHeight: number;
 }
 
 interface CreateDocumentRequestInput {
@@ -20,21 +21,17 @@ interface CreateDocumentRequestInput {
   title?: string;
   signerEmail: string;
   placement: PlacementInput;
-  file: Express.Multer.File;
-}
-
-interface ParsedPdf {
   pageCount: number;
-  selectedPageWidth: number;
-  selectedPageHeight: number;
+  encryption: {
+    algorithm: string;
+    salt: string;
+    iv: string;
+  };
+  file: Express.Multer.File;
 }
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
-}
-
-function isPdfFile(file: Express.Multer.File): boolean {
-  return file.mimetype === "application/pdf" || file.originalname.toLowerCase().endsWith(".pdf");
 }
 
 function ensurePlacementFitsPage(placement: PlacementInput, pageWidth: number, pageHeight: number): void {
@@ -43,43 +40,17 @@ function ensurePlacementFitsPage(placement: PlacementInput, pageWidth: number, p
   }
 }
 
-async function parsePdf(buffer: Buffer, placement: PlacementInput): Promise<ParsedPdf> {
-  let pdf: PDFDocument;
-
-  try {
-    pdf = await PDFDocument.load(buffer);
-  }
-  catch {
-    throw new HttpError(400, "Uploaded file is not a readable PDF.");
-  }
-
-  const pageCount = pdf.getPageCount();
-
-  if (placement.pageNumber > pageCount) {
-    throw new HttpError(400, `PDF has ${pageCount} page(s), but page ${placement.pageNumber} was requested.`);
-  }
-
-  const selectedPage = pdf.getPage(placement.pageNumber - 1);
-  const { width, height } = selectedPage.getSize();
-  ensurePlacementFitsPage(placement, width, height);
-
-  return {
-    pageCount,
-    selectedPageWidth: width,
-    selectedPageHeight: height,
-  };
-}
-
 export async function createDocumentForSignature(input: CreateDocumentRequestInput) {
-  if (!isPdfFile(input.file)) {
-    throw new HttpError(400, "Document must be a PDF file.");
+  if (input.placement.pageNumber > input.pageCount) {
+    throw new HttpError(400, `PDF has ${input.pageCount} page(s), but page ${input.placement.pageNumber} was requested.`);
   }
+
+  ensurePlacementFitsPage(input.placement, input.placement.pageWidth, input.placement.pageHeight);
 
   const signerEmail = normalizeEmail(input.signerEmail);
-  const parsedPdf = await parsePdf(input.file.buffer, input.placement);
   const signer = await User.findOne({ where: { email: signerEmail } });
   const title = input.title?.trim() || input.file.originalname.replace(/\.pdf$/i, "");
-  const sha256Hash = createHash("sha256").update(input.file.buffer).digest("hex");
+  const ciphertextHash = createHash("sha256").update(input.file.buffer).digest("hex");
 
   return sequelize.transaction(async (transaction) => {
     const document = await Document.create(
@@ -87,11 +58,15 @@ export async function createDocumentForSignature(input: CreateDocumentRequestInp
         creatorUserId: input.creatorUserId,
         title,
         originalFilename: input.file.originalname,
-        mimeType: "application/pdf",
+        mimeType: "application/octet-stream",
         fileSize: input.file.size,
-        sha256Hash,
+        sha256Hash: ciphertextHash,
         pdfData: input.file.buffer,
-        pageCount: parsedPdf.pageCount,
+        pageCount: input.pageCount,
+        encryptionAlgorithm: input.encryption.algorithm,
+        encryptionSalt: input.encryption.salt,
+        encryptionIv: input.encryption.iv,
+        ciphertextSha256Hash: ciphertextHash,
         status: "pending",
       },
       { transaction },
@@ -108,8 +83,8 @@ export async function createDocumentForSignature(input: CreateDocumentRequestInp
         y: input.placement.y,
         width: input.placement.width,
         height: input.placement.height,
-        pageWidth: parsedPdf.selectedPageWidth,
-        pageHeight: parsedPdf.selectedPageHeight,
+        pageWidth: input.placement.pageWidth,
+        pageHeight: input.placement.pageHeight,
         status: "pending",
       },
       { transaction },

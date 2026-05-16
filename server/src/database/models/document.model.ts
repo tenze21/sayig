@@ -21,6 +21,10 @@ export class Document extends Model<InferAttributes<Document>, InferCreationAttr
   declare sha256Hash: string;
   declare pdfData: Buffer;
   declare pageCount: number;
+  declare encryptionAlgorithm: CreationOptional<string | null>;
+  declare encryptionSalt: CreationOptional<string | null>;
+  declare encryptionIv: CreationOptional<string | null>;
+  declare ciphertextSha256Hash: CreationOptional<string | null>;
   declare verificationEnvelopeHash: CreationOptional<string | null>;
   declare verificationEnvelope: CreationOptional<Record<string, unknown> | null>;
   declare verificationSignature: CreationOptional<string | null>;
@@ -42,6 +46,10 @@ export class Document extends Model<InferAttributes<Document>, InferCreationAttr
       fileSize: this.fileSize,
       sha256Hash: this.sha256Hash,
       pageCount: this.pageCount,
+      encryptionAlgorithm: this.encryptionAlgorithm,
+      encryptionSalt: this.encryptionSalt,
+      encryptionIv: this.encryptionIv,
+      ciphertextSha256Hash: this.ciphertextSha256Hash,
       status: this.status,
       verificationEnvelopeHash: this.verificationEnvelopeHash,
       verificationSignerAddress: this.verificationSignerAddress,
@@ -93,6 +101,22 @@ export function initDocumentModel(sequelize: Sequelize): void {
       pageCount: {
         type: DataTypes.INTEGER,
         allowNull: false,
+      },
+      encryptionAlgorithm: {
+        type: DataTypes.STRING(64),
+        allowNull: true,
+      },
+      encryptionSalt: {
+        type: DataTypes.STRING(128),
+        allowNull: true,
+      },
+      encryptionIv: {
+        type: DataTypes.STRING(128),
+        allowNull: true,
+      },
+      ciphertextSha256Hash: {
+        type: DataTypes.STRING(64),
+        allowNull: true,
       },
       verificationEnvelopeHash: {
         type: DataTypes.STRING(64),

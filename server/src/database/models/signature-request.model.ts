@@ -30,6 +30,8 @@ export class SignatureRequest extends Model<
   declare pageHeight: number;
   declare ndiProofThreadId: CreationOptional<string | null>;
   declare signerHolderDid: CreationOptional<string | null>;
+  declare ndiSignatureImage: CreationOptional<string | null>;
+  declare ndiProofReceivedAt: CreationOptional<Date | null>;
   declare status: CreationOptional<SignatureRequestStatus>;
   declare requestedAt: CreationOptional<Date>;
   declare signedAt: Date | null;
@@ -56,6 +58,8 @@ export class SignatureRequest extends Model<
       status: this.status,
       ndiProofThreadId: this.ndiProofThreadId,
       signerHolderDid: this.signerHolderDid,
+      hasNdiSignatureImage: Boolean(this.ndiSignatureImage),
+      ndiProofReceivedAt: this.ndiProofReceivedAt,
       requestedAt: this.requestedAt,
       signedAt: this.signedAt,
       declinedAt: this.declinedAt,
@@ -124,6 +128,14 @@ export function initSignatureRequestModel(sequelize: Sequelize): void {
       },
       signerHolderDid: {
         type: DataTypes.STRING(255),
+        allowNull: true,
+      },
+      ndiSignatureImage: {
+        type: DataTypes.TEXT("long"),
+        allowNull: true,
+      },
+      ndiProofReceivedAt: {
+        type: DataTypes.DATE,
         allowNull: true,
       },
       status: {
