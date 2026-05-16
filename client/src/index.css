@@ -1,19 +1,12 @@
-:root {
-  --page: #f6f4ef;
-  --ink: #17211f;
-  --muted: #66716d;
-  --border: #dedbd2;
-  --soft: #eeece5;
-  --accent: #185f58;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
-    'Courier New', monospace;
-  --sans:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
-    sans-serif;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-  font-family: var(--sans);
-  color: var(--ink);
-  background: var(--page);
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  color: #1a2e25;
+  background: #f8f6f0;
   font-synthesis: none;
   letter-spacing: 0;
   text-rendering: optimizeLegibility;
@@ -36,12 +29,394 @@ input {
   letter-spacing: 0;
 }
 
+button {
+  position: relative;
+}
+
 button:focus-visible,
-input:focus-visible {
-  outline: 3px solid rgba(24, 95, 88, 0.24);
+input:focus-visible,
+a:focus-visible {
+  outline: 3px solid rgba(199, 161, 27, 0.28);
   outline-offset: 2px;
 }
 
 p {
   margin: 0;
+}
+
+#root::before {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 60;
+  height: 2px;
+  background: #d4af37;
+  transform-origin: top;
+  animation: page-gold-border-load 420ms ease-out 1;
+  pointer-events: none;
+}
+
+button:active::after,
+a:active::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #d4af37;
+  transform: translateY(-50%);
+  animation: dragon-eye-click-pulse 100ms ease-out 1;
+  pointer-events: none;
+}
+
+.dragon-eye-glow::after {
+  content: "";
+  position: absolute;
+  left: 25%;
+  top: 27%;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #d4af37;
+  animation: dragon-eye-glow 300ms ease-out 1;
+}
+
+.dragon-wing-success {
+  animation: dragon-wing-expand 300ms ease-out 1;
+}
+
+.auth-sanctuary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.22;
+  background-image:
+    radial-gradient(circle, rgba(212, 175, 55, 0.85) 0 1px, transparent 1.5px),
+    radial-gradient(circle, rgba(199, 161, 27, 0.65) 0 1px, transparent 1.5px),
+    radial-gradient(circle, rgba(220, 207, 170, 0.5) 0 1px, transparent 1.5px);
+  background-position:
+    12px 18px,
+    44px 72px,
+    88px 34px;
+  background-size:
+    96px 96px,
+    132px 132px,
+    168px 168px;
+  pointer-events: none;
+}
+
+.auth-upload-zone {
+  background-image: none;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.auth-upload-zone:hover {
+  border-color: #d4af37;
+  background-color: #fff8df;
+  background-image:
+    radial-gradient(circle at 50% 100%, rgba(199, 161, 27, 0.16) 0 8px, transparent 8.5px);
+  background-size: 24px 16px;
+}
+
+.auth-dragon-cta {
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-dragon-cta:active::after {
+  content: "";
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #d4af37;
+  transform: translateY(-50%);
+  animation: dragon-eye-blink 300ms ease-out 1;
+}
+
+.state-message-success {
+  position: relative;
+  overflow: hidden;
+}
+
+.state-message-success::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 20% 50%, rgba(212, 175, 55, 0.28), transparent 34%);
+  animation: document-sealed-glow 400ms ease-out 1;
+  pointer-events: none;
+}
+
+.state-message-error {
+  position: relative;
+}
+
+.state-message-error::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+  margin-right: 8px;
+  border: 2px solid #0f3d2f;
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
+  filter: saturate(0.2);
+  vertical-align: -1px;
+}
+
+.gold-stamp-animation {
+  animation: gold-stamp-place 260ms ease-out 1;
+}
+
+.gold-stamp-animation::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border: 2px solid rgba(212, 175, 55, 0.45);
+  border-radius: 999px;
+  animation: gold-stamp-ring 320ms ease-out 1;
+  pointer-events: none;
+}
+
+.sidebar-scale-texture {
+  position: relative;
+  overflow: hidden;
+}
+
+.sidebar-scale-texture::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+  background-image:
+    radial-gradient(circle at 50% 100%, rgba(199, 161, 27, 0.22) 0 8px, transparent 8.5px),
+    radial-gradient(circle at 50% 100%, rgba(15, 61, 47, 0.08) 0 8px, transparent 8.5px);
+  background-position:
+    0 0,
+    12px 8px;
+  background-size:
+    24px 16px,
+    24px 16px;
+  pointer-events: none;
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-scale-texture:hover::before {
+  opacity: 0.24;
+}
+
+.sidebar-scale-texture > * {
+  position: relative;
+  z-index: 1;
+}
+
+.dragon-scale-weave {
+  position: relative;
+  overflow: hidden;
+}
+
+.dragon-scale-weave::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle at 50% 100%, #d4af37 0 6px, transparent 6.5px);
+  background-size: 18px 12px;
+  animation: dragon-scale-weave 900ms linear infinite;
+}
+
+.seal-stamp-frame {
+  position: relative;
+}
+
+.seal-stamp-frame::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(199, 161, 27, 0.45);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.seal-hold-active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.26), rgba(212, 175, 55, 0.08));
+  transform-origin: left;
+  animation: seal-hold-progress 1000ms linear 1;
+}
+
+.seal-hold-active > * {
+  position: relative;
+  z-index: 1;
+}
+
+.gold-wallet-pulse {
+  animation: gold-wallet-pulse 900ms ease-in-out infinite;
+}
+
+.dragon-success-spread {
+  animation: dragon-success-spread 400ms ease-out 1;
+  transform-origin: center;
+}
+
+@keyframes dragon-eye-glow {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes page-gold-border-load {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes dragon-eye-click-pulse {
+  from {
+    opacity: 1;
+    transform: translateY(-50%) scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-50%) scale(1.9);
+  }
+}
+
+@keyframes dragon-wing-expand {
+  0% {
+    transform: scaleX(0.96);
+  }
+  55% {
+    transform: scaleX(1.06);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes document-sealed-glow {
+  0% {
+    opacity: 0;
+    transform: translateX(-20%);
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(20%);
+  }
+}
+
+@keyframes gold-stamp-place {
+  0% {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes gold-stamp-ring {
+  from {
+    opacity: 0.8;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes dragon-eye-blink {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(1) scaleY(0.25);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(-50%) scaleX(1.5) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-50%) scaleX(1) scaleY(0.25);
+  }
+}
+
+@keyframes dragon-scale-weave {
+  from {
+    transform: translateX(-18px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes seal-hold-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes gold-wallet-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.85);
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.35);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+    box-shadow: 0 0 0 8px rgba(212, 175, 55, 0);
+  }
+}
+
+@keyframes dragon-success-spread {
+  0% {
+    transform: scaleX(0.86) translateY(4px);
+    opacity: 0.4;
+  }
+  55% {
+    transform: scaleX(1.08) translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1) translateY(0);
+    opacity: 1;
+  }
 }
