@@ -12,7 +12,7 @@ tsconfig.tsbuildinfo
 # Logs
 logs/
 *.log
-
+*.txt
 # OS files
 .DS_Store
 Thumbs.db
