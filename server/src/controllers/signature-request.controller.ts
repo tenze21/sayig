@@ -3,6 +3,10 @@ import {
   declineSignatureRequest,
   listSignatureRequestsForSigner,
 } from "../services/document.service";
+import {
+  getSignatureRequestForSigner,
+  startNdiSignatureForRequest,
+} from "../services/ndi-signature.service";
 import { HttpError } from "../lib/http-error";
 import { z } from "zod";
 
@@ -35,6 +39,32 @@ export const declineMySignatureRequest: RequestHandler = async (request, respons
     const user = requireUser(request);
     const { id } = IdParamSchema.parse(request.params);
     const signatureRequest = await declineSignatureRequest(id, user.email);
+
+    response.json({ signatureRequest });
+  }
+  catch (error) {
+    next(error);
+  }
+};
+
+export const startMyNdiSignature: RequestHandler = async (request, response, next) => {
+  try {
+    const user = requireUser(request);
+    const { id } = IdParamSchema.parse(request.params);
+    const result = await startNdiSignatureForRequest(id, user);
+
+    response.status(201).json(result);
+  }
+  catch (error) {
+    next(error);
+  }
+};
+
+export const getMySignatureRequest: RequestHandler = async (request, response, next) => {
+  try {
+    const user = requireUser(request);
+    const { id } = IdParamSchema.parse(request.params);
+    const signatureRequest = await getSignatureRequestForSigner(id, user);
 
     response.json({ signatureRequest });
   }

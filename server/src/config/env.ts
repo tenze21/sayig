@@ -25,6 +25,12 @@ const EnvSchema = z.object({
   JWT_SECRET: z.string(),
   JWT_EXPIRES_IN: z.string().default("7d"),
   CORS_ORIGIN: z.string().default("*"),
+  NDI_ACCESS_TOKEN: z.string().optional(),
+  NDI_API_BASE: z.string().default("https://demo-client.bhutanndi.com"),
+  NDI_NATS_NKEY: z.string().optional(),
+  NDI_NATS_SERVER: z.string().default("wss://natsdemoclient.bhutanndi.com"),
+  NDI_ESIGN_SCHEMA: z.string().default("https://dev-schema.ngotag.com/schemas/4a2554a5-e347-49e9-81b4-932d25c1aca3"),
+  NDI_ESIGN_ATTRIBUTE: z.string().default("E-signature"),
 });
 
 export type env = z.infer<typeof EnvSchema>;

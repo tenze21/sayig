@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as pdfjsLib from 'pdfjs-dist'
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url'
 import './App.css'
 
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3000/api'
+const SIGNATURE_PLACEMENT_SIZE = {
+  width: 180,
+  height: 64,
+}
 
 const emptyForm = {
   email: '',
@@ -19,6 +27,16 @@ async function request(path, options = {}) {
   }
 
   return data
+}
+
+async function authRequest(path, token, options = {}) {
+  return request(path, {
+    ...options,
+    headers: {
+      ...(options.headers ?? {}),
+      authorization: `Bearer ${token}`,
+    },
+  })
 }
 
 function App() {
@@ -149,9 +167,9 @@ function App() {
           <Sidebar activeTab={activeTab} onTabChange={setActiveTab} user={user} />
           <section className="workspace">
             {status && <p className="success-message workspace-message">{status}</p>}
-            {activeTab === 'create' ? (
-              <CreateDocumentPage />
-            ) : (
+            {activeTab === 'create' && <CreateDocumentPage token={token} />}
+            {activeTab === 'requests' && <SignatureRequestsPage token={token} />}
+            {activeTab === 'profile' && (
               <ProfilePage user={user} savedSignatureUrl={savedSignatureUrl} />
             )}
           </section>
@@ -268,6 +286,10 @@ function createRegistrationBody(form) {
   return body
 }
 
+function roundPoint(value) {
+  return Math.round(value * 100) / 100
+}
+
 function Header({ user, onSignOut }) {
   return (
     <header className="topbar">
@@ -307,6 +329,14 @@ function Sidebar({ activeTab, onTabChange, user }) {
         </button>
         <button
           type="button"
+          className={activeTab === 'requests' ? 'nav-item active' : 'nav-item'}
+          onClick={() => onTabChange('requests')}
+        >
+          <span className="nav-icon" aria-hidden="true">?</span>
+          <span>Signature requests</span>
+        </button>
+        <button
+          type="button"
           className={activeTab === 'profile' ? 'nav-item active' : 'nav-item'}
           onClick={() => onTabChange('profile')}
         >
@@ -316,14 +346,216 @@ function Sidebar({ activeTab, onTabChange, user }) {
       </nav>
 
       <div className="sidebar-note">
-        <span>Next</span>
-        <p>Document upload, preview, and signing actions will appear here as the workflow grows.</p>
+        <span>Workflow</span>
+        <p>Prepare signature boxes for others, then track incoming requests from this workspace.</p>
       </div>
     </aside>
   )
 }
 
-function CreateDocumentPage() {
+function CreateDocumentPage({ token }) {
+  const canvasRef = useRef(null)
+  const overlayRef = useRef(null)
+  const [title, setTitle] = useState('')
+  const [signerEmail, setSignerEmail] = useState('')
+  const [pdfFile, setPdfFile] = useState(null)
+  const [pdfDoc, setPdfDoc] = useState(null)
+  const [pageNumber, setPageNumber] = useState(1)
+  const [pageCount, setPageCount] = useState(0)
+  const [pageSize, setPageSize] = useState(null)
+  const [renderScale, setRenderScale] = useState(1)
+  const [placement, setPlacement] = useState(null)
+  const [dragOffset, setDragOffset] = useState(null)
+  const [createStatus, setCreateStatus] = useState('')
+  const [createError, setCreateError] = useState('')
+  const [isSending, setIsSending] = useState(false)
+
+  useEffect(() => {
+    if (!pdfDoc) return
+
+    let cancelled = false
+
+    async function renderPage() {
+      const page = await pdfDoc.getPage(pageNumber)
+      if (cancelled) return
+
+      const baseViewport = page.getViewport({ scale: 1 })
+      const targetWidth = Math.min(820, Math.max(420, baseViewport.width))
+      const scale = targetWidth / baseViewport.width
+      const viewport = page.getViewport({ scale })
+      const canvas = canvasRef.current
+      const context = canvas?.getContext('2d')
+
+      if (!canvas || !context) return
+
+      canvas.width = viewport.width
+      canvas.height = viewport.height
+      canvas.style.width = `${viewport.width}px`
+      canvas.style.height = `${viewport.height}px`
+
+      await page.render({ canvasContext: context, viewport }).promise
+
+      if (!cancelled) {
+        setPageSize({ width: baseViewport.width, height: baseViewport.height })
+        setRenderScale(scale)
+        setPlacement(null)
+      }
+    }
+
+    renderPage().catch((error) => setCreateError(error.message))
+
+    return () => {
+      cancelled = true
+    }
+  }, [pdfDoc, pageNumber])
+
+  async function handlePdfChange(event) {
+    const file = event.target.files?.[0] ?? null
+    setPdfFile(file)
+    setPdfDoc(null)
+    setPageCount(0)
+    setPageNumber(1)
+    setPageSize(null)
+    setPlacement(null)
+    setCreateStatus('')
+    setCreateError('')
+
+    if (!file) return
+
+    try {
+      const data = await file.arrayBuffer()
+      const loadedPdf = await pdfjsLib.getDocument({ data }).promise
+      setPdfDoc(loadedPdf)
+      setPageCount(loadedPdf.numPages)
+    } catch {
+      setCreateError('This PDF could not be opened. Please choose another PDF.')
+    }
+  }
+
+  function getLocalPoint(event) {
+    const bounds = overlayRef.current.getBoundingClientRect()
+
+    return {
+      x: Math.min(Math.max(event.clientX - bounds.left, 0), bounds.width),
+      y: Math.min(Math.max(event.clientY - bounds.top, 0), bounds.height),
+    }
+  }
+
+  function getFixedPlacement(point, offset = null) {
+    const bounds = overlayRef.current.getBoundingClientRect()
+    const width = Math.min(SIGNATURE_PLACEMENT_SIZE.width * renderScale, bounds.width)
+    const height = Math.min(SIGNATURE_PLACEMENT_SIZE.height * renderScale, bounds.height)
+    const nextOffset = offset ?? { x: width / 2, y: height / 2 }
+
+    return {
+      x: Math.min(Math.max(point.x - nextOffset.x, 0), bounds.width - width),
+      y: Math.min(Math.max(point.y - nextOffset.y, 0), bounds.height - height),
+      width,
+      height,
+    }
+  }
+
+  function beginPlacement(event) {
+    if (!pdfDoc) return
+
+    const point = getLocalPoint(event)
+    const offset =
+      placement &&
+      point.x >= placement.x &&
+      point.x <= placement.x + placement.width &&
+      point.y >= placement.y &&
+      point.y <= placement.y + placement.height
+        ? { x: point.x - placement.x, y: point.y - placement.y }
+        : null
+    const nextPlacement = getFixedPlacement(point, offset)
+
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setDragOffset(offset ?? { x: nextPlacement.width / 2, y: nextPlacement.height / 2 })
+    setPlacement(nextPlacement)
+  }
+
+  function updatePlacement(event) {
+    if (dragOffset === null) return
+
+    const point = getLocalPoint(event)
+    setPlacement(getFixedPlacement(point, dragOffset))
+  }
+
+  function finishPlacement() {
+    setDragOffset(null)
+  }
+
+  function movePage(direction) {
+    setPageNumber((current) => Math.min(Math.max(current + direction, 1), pageCount))
+  }
+
+  function getPdfPlacement() {
+    if (!placement || !pageSize) return null
+
+    return {
+      pageNumber,
+      x: roundPoint(placement.x / renderScale),
+      y: roundPoint(pageSize.height - placement.y / renderScale - placement.height / renderScale),
+      width: roundPoint(placement.width / renderScale),
+      height: roundPoint(placement.height / renderScale),
+    }
+  }
+
+  async function submitDocument(event) {
+    event.preventDefault()
+    setCreateError('')
+    setCreateStatus('')
+
+    const pdfPlacement = getPdfPlacement()
+
+    if (!pdfFile || !pdfDoc) {
+      setCreateError('Choose a PDF before creating a request.')
+      return
+    }
+
+    if (!pdfPlacement) {
+      setCreateError('Place the signature marker on the PDF before sending.')
+      return
+    }
+
+    setIsSending(true)
+
+    try {
+      const body = new FormData()
+      body.append('document', pdfFile)
+      body.append('title', title || pdfFile.name.replace(/\.pdf$/i, ''))
+      body.append('signerEmail', signerEmail)
+      body.append('pageNumber', String(pdfPlacement.pageNumber))
+      body.append('x', String(pdfPlacement.x))
+      body.append('y', String(pdfPlacement.y))
+      body.append('width', String(pdfPlacement.width))
+      body.append('height', String(pdfPlacement.height))
+
+      const result = await authRequest('/documents', token, {
+        method: 'POST',
+        body,
+      })
+
+      setCreateStatus(`Signature request sent to ${result.signatureRequest.signerEmail}.`)
+      setTitle('')
+      setSignerEmail('')
+      setPdfFile(null)
+      setPdfDoc(null)
+      setPageCount(0)
+      setPageNumber(1)
+      setPageSize(null)
+      setPlacement(null)
+      if (canvasRef.current) {
+        canvasRef.current.width = 0
+        canvasRef.current.height = 0
+      }
+    } catch (error) {
+      setCreateError(error.message)
+    } finally {
+      setIsSending(false)
+    }
+  }
+
   return (
     <div className="content-stack">
       <section className="hero-panel">
@@ -344,19 +576,359 @@ function CreateDocumentPage() {
         </div>
       </section>
 
-      <section className="create-panel">
-        <div className="drop-zone">
-          <div className="upload-symbol" aria-hidden="true">^</div>
-          <h2>PDF upload coming next</h2>
-          <p>
-            This space is reserved for the document creation flow. Once the PDF signer is connected,
-            this will become the upload and signing workspace.
-          </p>
-          <button type="button" className="primary-action" disabled>
-            Select PDF
+      <form className="document-builder" onSubmit={submitDocument}>
+        <section className="builder-panel setup-panel">
+          <div className="panel-heading compact">
+            <div>
+              <p className="panel-label">Step 1</p>
+              <h2>Document details</h2>
+            </div>
+          </div>
+
+          <label>
+            Document title
+            <input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="e.g. Land lease approval"
+            />
+          </label>
+
+          <label>
+            Signer email
+            <input
+              type="email"
+              value={signerEmail}
+              onChange={(event) => setSignerEmail(event.target.value)}
+              placeholder="signer@example.com"
+              required
+            />
+          </label>
+
+          <label className="upload-box pdf-upload">
+            PDF document
+            <input type="file" accept="application/pdf" onChange={handlePdfChange} />
+            <span>{pdfFile ? pdfFile.name : 'Choose the PDF that needs a signature'}</span>
+          </label>
+
+          {createError && <p className="error-message">{createError}</p>}
+          {createStatus && <p className="success-message">{createStatus}</p>}
+
+          <button className="primary-action" type="submit" disabled={isSending}>
+            {isSending ? 'Sending request...' : 'Send signature request'}
           </button>
+        </section>
+
+        <section className="builder-panel preview-panel">
+          <div className="panel-heading compact">
+            <div>
+              <p className="panel-label">Step 2</p>
+              <h2>Place the signature</h2>
+            </div>
+            {pageCount > 0 && (
+              <div className="page-controls" aria-label="PDF page controls">
+                <button type="button" onClick={() => movePage(-1)} disabled={pageNumber === 1}>
+                  Prev
+                </button>
+                <span>
+                  {pageNumber} / {pageCount}
+                </span>
+                <button type="button" onClick={() => movePage(1)} disabled={pageNumber === pageCount}>
+                  Next
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className={pdfDoc ? 'pdf-workbench ready' : 'pdf-workbench'}>
+            {!pdfDoc && (
+              <div className="empty-preview">
+                <div className="upload-symbol" aria-hidden="true">PDF</div>
+                <h2>Upload a PDF to begin</h2>
+                <p>The first page will appear here. Drag the marker to place the signature area.</p>
+              </div>
+            )}
+            {pdfDoc && (
+              <div className="pdf-canvas-wrap">
+                <canvas ref={canvasRef} />
+                <div
+                  ref={overlayRef}
+                  className="placement-layer"
+                  onPointerDown={beginPlacement}
+                  onPointerMove={updatePlacement}
+                  onPointerUp={finishPlacement}
+                  onPointerCancel={finishPlacement}
+                >
+                  {placement && (
+                    <div
+                      className="signature-box"
+                      style={{
+                        left: placement.x,
+                        top: placement.y,
+                        width: placement.width,
+                        height: placement.height,
+                      }}
+                    >
+                      <span>Signature</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      </form>
+    </div>
+  )
+}
+
+function SignatureRequestsPage({ token }) {
+  const [requests, setRequests] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [pdfUrl, setPdfUrl] = useState('')
+  const [selectedRequest, setSelectedRequest] = useState(null)
+  const [ndiProof, setNdiProof] = useState(null)
+  const [signingRequestId, setSigningRequestId] = useState('')
+  const [signingStatus, setSigningStatus] = useState('')
+
+  const loadRequests = useCallback(async () => {
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const data = await authRequest('/signature-requests', token)
+      setRequests(data.signatureRequests)
+    } catch (loadError) {
+      setError(loadError.message)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [token])
+
+  useEffect(() => {
+    queueMicrotask(loadRequests)
+  }, [loadRequests])
+
+  useEffect(() => {
+    return () => {
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl)
+    }
+  }, [pdfUrl])
+
+  useEffect(() => {
+    if (!signingRequestId) return undefined
+
+    const interval = window.setInterval(async () => {
+      try {
+        const data = await authRequest(`/signature-requests/${signingRequestId}`, token)
+        setSelectedRequest(data.signatureRequest)
+
+        if (data.signatureRequest.status === 'signed') {
+          window.clearInterval(interval)
+          setSigningRequestId('')
+          setSigningStatus('Signature added to the PDF.')
+          setNdiProof(null)
+          await loadRequests()
+
+          if (pdfUrl) URL.revokeObjectURL(pdfUrl)
+          setPdfUrl('')
+        }
+      } catch (pollError) {
+        window.clearInterval(interval)
+        setSigningRequestId('')
+        setError(pollError.message)
+      }
+    }, 5000)
+
+    return () => window.clearInterval(interval)
+  }, [loadRequests, pdfUrl, signingRequestId, token])
+
+  async function openDocument(signatureRequest) {
+    setError('')
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/documents/${signatureRequest.documentId}/pdf`, {
+        headers: {
+          authorization: `Bearer ${token}`,
+        },
+      })
+
+      if (!response.ok) {
+        const message = await response.text()
+        throw new Error(message || 'Could not load the PDF.')
+      }
+
+      const blob = await response.blob()
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl)
+      setPdfUrl(URL.createObjectURL(blob))
+      setSelectedRequest(signatureRequest)
+      setSigningStatus('')
+    } catch (openError) {
+      setError(openError.message)
+    }
+  }
+
+  async function startNdiSignature(signatureRequest) {
+    setError('')
+    setSigningStatus('Waiting for NDI wallet approval...')
+
+    try {
+      const data = await authRequest(`/signature-requests/${signatureRequest.id}/sign/ndi`, token, {
+        method: 'POST',
+      })
+      setSelectedRequest(data.signatureRequest)
+      setNdiProof(data)
+      setSigningRequestId(signatureRequest.id)
+    } catch (signError) {
+      setSigningStatus('')
+      setError(signError.message)
+    }
+  }
+
+  async function declineRequest(signatureRequest) {
+    setError('')
+
+    try {
+      await authRequest(`/signature-requests/${signatureRequest.id}/decline`, token, {
+        method: 'POST',
+      })
+      await loadRequests()
+      if (selectedRequest?.id === signatureRequest.id) {
+        setSelectedRequest(null)
+        if (pdfUrl) URL.revokeObjectURL(pdfUrl)
+        setPdfUrl('')
+      }
+    } catch (declineError) {
+      setError(declineError.message)
+    }
+  }
+
+  return (
+    <div className="content-stack">
+      <section className="profile-hero requests-hero">
+        <div className="request-emblem" aria-hidden="true">SR</div>
+        <div>
+          <p className="eyebrow">Signature requests</p>
+          <h1>Documents waiting for you</h1>
+          <p className="lede">
+            Review requests sent to your email. The signing action will appear here in the next step.
+          </p>
         </div>
       </section>
+
+      <div className="requests-layout">
+        <section className="builder-panel request-list-panel">
+          <div className="panel-heading compact">
+            <div>
+              <p className="panel-label">Inbox</p>
+              <h2>{requests.length} request{requests.length === 1 ? '' : 's'}</h2>
+            </div>
+            <button type="button" className="secondary-action small" onClick={loadRequests}>
+              Refresh
+            </button>
+          </div>
+
+          {error && <p className="error-message">{error}</p>}
+          {isLoading && <p className="muted-copy">Loading requests...</p>}
+          {!isLoading && requests.length === 0 && (
+            <div className="empty-state">
+              <h3>No signature requests yet</h3>
+              <p>When someone asks you to sign a document, it will appear here.</p>
+            </div>
+          )}
+
+          <div className="request-list">
+            {requests.map((signatureRequest) => (
+              <article
+                className={
+                  selectedRequest?.id === signatureRequest.id ? 'request-card selected' : 'request-card'
+                }
+                key={signatureRequest.id}
+              >
+                <div>
+                  <span className={signatureRequest.status === 'pending' ? 'status-pill active' : 'status-pill'}>
+                    {signatureRequest.status}
+                  </span>
+                  <h3>{signatureRequest.document?.title ?? 'Untitled document'}</h3>
+                  <p>{signatureRequest.document?.originalFilename}</p>
+                </div>
+                <dl className="request-meta">
+                  <div>
+                    <dt>Page</dt>
+                    <dd>{signatureRequest.placement.pageNumber}</dd>
+                  </div>
+                  <div>
+                    <dt>Box</dt>
+                    <dd>
+                      {signatureRequest.placement.width} x {signatureRequest.placement.height}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="request-actions">
+                  <button type="button" className="primary-action" onClick={() => openDocument(signatureRequest)}>
+                    Review
+                  </button>
+                  {signatureRequest.status === 'pending' && (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        onClick={() => startNdiSignature(signatureRequest)}
+                        disabled={signingRequestId === signatureRequest.id}
+                      >
+                        {signingRequestId === signatureRequest.id ? 'Waiting...' : 'Sign with NDI'}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        onClick={() => declineRequest(signatureRequest)}
+                      >
+                        Decline
+                      </button>
+                    </>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="builder-panel request-preview-panel">
+          <div className="panel-heading compact">
+            <div>
+              <p className="panel-label">Preview</p>
+              <h2>{selectedRequest ? selectedRequest.document?.title : 'Select a request'}</h2>
+            </div>
+          </div>
+
+          {pdfUrl ? (
+            <iframe className="request-pdf" src={pdfUrl} title="Requested document preview" />
+          ) : (
+            <div className="empty-preview compact-preview">
+              <div className="upload-symbol" aria-hidden="true">PDF</div>
+              <p>Choose a request to preview its PDF.</p>
+            </div>
+          )}
+
+          {ndiProof && (
+            <section className="ndi-sign-panel">
+              <div>
+                <p className="panel-label">NDI e-signature</p>
+                <h3>Scan to share your signature</h3>
+                <p>Approve the proof request in the Bhutan NDI app. The signature will be placed on the PDF automatically.</p>
+              </div>
+              <div className="ndi-qr" dangerouslySetInnerHTML={{ __html: ndiProof.qrSvg }} />
+              {ndiProof.deepLinkURL && (
+                <a className="secondary-action" href={ndiProof.deepLinkURL}>
+                  Open NDI app
+                </a>
+              )}
+              {signingStatus && <p className="success-message">{signingStatus}</p>}
+            </section>
+          )}
+        </section>
+      </div>
     </div>
   )
 }
