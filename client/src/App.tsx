@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useForm, useWatch } from 'react-hook-form'
 import { Document, Page, pdfjs } from 'react-pdf'
@@ -17,6 +17,7 @@ import {
   ZoomIn,
   ZoomOut,
   Check,
+  Copy,
   X,
   AlertTriangle,
 } from 'lucide-react'
@@ -256,7 +257,11 @@ function App() {
             onSessionStatus={setSessionStatus}
           />
         ) : (
-          <AuthPage onSessionStatus={setSessionStatus} />
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/auth" element={<AuthPage onSessionStatus={setSessionStatus} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
         )}
       </BrowserRouter>
     </AuthContext.Provider>
@@ -267,6 +272,100 @@ function useAuth() {
   const auth = useContext(AuthContext)
   if (!auth) throw new Error('AuthContext is missing.')
   return auth
+}
+
+export function LandingPage() {
+  return (
+    <main className="min-h-svh bg-parchment text-ink">
+      <header className="sticky top-0 z-40 border-b border-brass bg-parchment/95 px-5 py-3 backdrop-blur lg:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <DragonLogo size="compact" />
+            <div className="min-w-0">
+              <strong className="block font-dzongkha leading-tight text-emerald">Sayig</strong>
+              <span className="block truncate text-sm text-sage">Document signing</span>
+            </div>
+          </div>
+          <nav className="flex items-center gap-2 text-sm font-bold">
+            <a className="rounded-md px-3 py-2 text-sage hover:bg-white hover:text-emerald" href="#verify">
+              Verify
+            </a>
+            <Link
+              className="rounded-md border border-borderGold px-3 py-2 text-emerald hover:border-gold hover:bg-white"
+              to="/auth"
+            >
+              Sign in
+            </Link>
+          </nav>
+        </div>
+      </header>
+
+      <motion.section
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="auth-sanctuary relative grid min-h-[calc(100svh-65px)] place-items-center overflow-hidden bg-emerald px-6 py-14 text-center md:px-12"
+      >
+        <div className="relative z-10 grid max-w-3xl justify-items-center">
+          <DragonLogo size="full" />
+          <p className="mt-8 font-dzongkha text-2xl font-bold uppercase text-gold md:text-3xl">Sayig</p>
+          <h1 className="mt-3 max-w-2xl text-4xl font-bold leading-tight text-[#fff8df] md:text-6xl">
+            Trustless document signing for Bhutan.
+          </h1>
+          <p className="mt-5 max-w-2xl text-base font-medium leading-7 text-brass md:text-lg">
+            Create encrypted signing requests, collect NDI wallet signatures, and verify sealed PDFs without a Sayig account.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link className={authCtaButtonClass + ' w-auto px-5'} to="/auth">
+              Create or sign in
+            </Link>
+            <a
+              className="inline-flex min-h-12 items-center justify-center rounded-md border border-brass bg-transparent px-5 text-sm font-bold text-[#fff8df] hover:border-gold hover:text-gold"
+              href="#verify"
+            >
+              Verify a document
+            </a>
+          </div>
+        </div>
+      </motion.section>
+
+      <section id="verify" className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
+        <VerifyDocumentPage embedded />
+      </section>
+
+      <section className="mx-auto max-w-7xl px-5 pb-14 lg:px-8">
+        <section className="rounded-lg border border-borderGold bg-white p-6 md:p-8">
+          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <PanelHeading eyebrow="Workspace" title="Create and manage signing requests" />
+            <Link className={smallButtonClass + ' w-auto'} to="/auth">
+              Sign in
+            </Link>
+          </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            <div className="rounded-lg border border-borderGold bg-[#fff8df] p-4">
+              <FileText className="text-gold" size={24} aria-hidden="true" />
+              <h3 className="mt-4 font-bold text-emerald">Encrypted documents</h3>
+              <p className="mt-2 text-sm leading-6 text-sage">Document contents stay protected by the document secret.</p>
+            </div>
+            <div className="rounded-lg border border-borderGold bg-[#fff8df] p-4">
+              <UserCheck className="text-gold" size={24} aria-hidden="true" />
+              <h3 className="mt-4 font-bold text-emerald">NDI signatures</h3>
+              <p className="mt-2 text-sm leading-6 text-sage">Signers share their signature and identity from their wallet.</p>
+            </div>
+            <div className="rounded-lg border border-borderGold bg-[#fff8df] p-4">
+              <Check className="text-gold" size={24} aria-hidden="true" />
+              <h3 className="mt-4 font-bold text-emerald">Public verification</h3>
+              <p className="mt-2 text-sm leading-6 text-sage">Anyone can validate the final PDF from the landing page.</p>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <footer className="border-t border-brass px-5 py-6 text-center text-sm font-semibold text-sage lg:px-8">
+        Built with &#10084;&#65039; by team Casper · Powered by NDI and Ethereum blockchain.
+      </footer>
+    </main>
+  )
 }
 
 export function AuthPage({ onSessionStatus }: { onSessionStatus: (value: string) => void }) {
@@ -336,6 +435,12 @@ export function AuthPage({ onSessionStatus }: { onSessionStatus: (value: string)
         transition={{ duration: 0.3 }}
         className="auth-sanctuary relative grid min-h-[42svh] place-items-center overflow-hidden bg-emerald px-6 py-12 text-center md:min-h-svh md:px-12"
       >
+        <Link
+          className="absolute left-5 top-5 z-20 rounded-md border border-brass px-3 py-2 text-sm font-bold text-[#fff8df] hover:border-gold hover:text-gold"
+          to="/"
+        >
+          Back
+        </Link>
         <div className="relative z-10 grid max-w-2xl justify-items-center">
           <DragonLogo size="full" state={error ? 'error' : status ? 'success' : undefined} />
           <p className="mt-8 font-dzongkha text-2xl font-bold uppercase text-gold md:text-3xl">Sayig</p>
@@ -655,6 +760,7 @@ export function CreateDocumentPage({ token }: { token: string }) {
   const [createError, setCreateError] = useState('')
   const [isSending, setIsSending] = useState(false)
   const [createdSecret, setCreatedSecret] = useState('')
+  const [isSecretCopied, setIsSecretCopied] = useState(false)
   const effectiveRenderWidth = Math.round(renderWidth * zoom)
   const renderScale = pageSize ? effectiveRenderWidth / pageSize.width : 1
   const hasDocumentDetails = Boolean(title.trim() && signerEmail.trim())
@@ -701,6 +807,18 @@ export function CreateDocumentPage({ token }: { token: string }) {
     setCreateStatus('')
     setCreateError('')
     setCreatedSecret('')
+    setIsSecretCopied(false)
+  }
+
+  async function copyCreatedSecret() {
+    setCreateError('')
+
+    try {
+      await navigator.clipboard.writeText(createdSecret)
+      setIsSecretCopied(true)
+    } catch {
+      setCreateError('Could not copy the document secret. Please copy it manually.')
+    }
   }
 
   async function handlePageLoadSuccess(page: { getViewport: (args: { scale: number }) => { width: number; height: number } }) {
@@ -869,6 +987,7 @@ export function CreateDocumentPage({ token }: { token: string }) {
 
       setCreateStatus(`Signature request sent to ${result.signatureRequest.document?.title ?? signerEmail}.`)
       setCreatedSecret(documentSecret)
+      setIsSecretCopied(false)
       setTitle('')
       setSignerEmail('')
       setPdfFile(null)
@@ -953,7 +1072,17 @@ export function CreateDocumentPage({ token }: { token: string }) {
           {createStatus && <StateMessage tone="success">{createStatus}</StateMessage>}
           {createdSecret && (
             <div className="rounded-lg border border-brass bg-[#fff8df] p-4">
-              <p className="text-xs font-black uppercase text-sage">Document secret</p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs font-black uppercase text-sage">Document secret</p>
+                <button
+                  type="button"
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-borderGold bg-white px-3 text-xs font-bold text-emerald hover:border-gold"
+                  onClick={() => void copyCreatedSecret()}
+                >
+                  {isSecretCopied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                  {isSecretCopied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
               <code className="mt-2 block break-all rounded-md border border-borderGold bg-white p-3 text-xs font-bold text-emerald">
                 {createdSecret}
               </code>
@@ -1647,7 +1776,7 @@ export function SignatureRequestsPage({ token }: { token: string }) {
   )
 }
 
-export function VerifyDocumentPage() {
+export function VerifyDocumentPage({ embedded = false }: { embedded?: boolean }) {
   const [file, setFile] = useState<File | null>(null)
   const [result, setResult] = useState<VerificationResult | null>(null)
   const [error, setError] = useState('')
@@ -1682,13 +1811,26 @@ export function VerifyDocumentPage() {
   const signedAt = result?.verification?.signedAt ?? result?.verification?.envelope?.document?.signedAt
 
   return (
-    <div className="mt-6 grid gap-6">
-      <HeroPanel
-        logoState={result?.verified ? 'success' : error ? 'error' : undefined}
-        eyebrow="Verification"
-        title="Verify a Sayig document"
-        copy="Upload a signed PDF to check its hash, certificate, and blockchain anchor."
-      />
+    <div className={embedded ? 'grid gap-6' : 'mt-6 grid gap-6'}>
+      {embedded ? (
+        <section className="flex flex-col gap-5 rounded-lg border border-borderGold bg-white p-6 md:flex-row md:items-center md:justify-between md:p-8">
+          <div>
+            <p className="text-xs font-black uppercase text-gold">Public verification</p>
+            <h2 className="mt-2 text-3xl font-bold leading-tight text-ink md:text-4xl">Verify a Sayig document</h2>
+            <p className="mt-3 max-w-2xl text-base leading-7 text-sage">
+              Upload a signed PDF to check its hash, certificate, and blockchain anchor.
+            </p>
+          </div>
+          <DragonLogo size="large" state={result?.verified ? 'success' : error ? 'error' : undefined} />
+        </section>
+      ) : (
+        <HeroPanel
+          logoState={result?.verified ? 'success' : error ? 'error' : undefined}
+          eyebrow="Verification"
+          title="Verify a Sayig document"
+          copy="Upload a signed PDF to check its hash, certificate, and blockchain anchor."
+        />
+      )}
 
       <section className={panelClass}>
         <form className="grid gap-4" onSubmit={submitVerification}>
