@@ -82,6 +82,10 @@ function extractPresentationPayload(message: unknown) {
 }
 
 function extractEsignValue(message: unknown): string | null {
+  return extractAttributeValue(message, env.NDI_ESIGN_ATTRIBUTE);
+}
+
+function extractAttributeValue(message: unknown, attributeName: string): string | null {
   const inner = extractPresentationPayload(message);
   const presentation = inner.requested_presentation as {
     revealed_attrs?: Record<string, unknown>;
@@ -93,7 +97,7 @@ function extractEsignValue(message: unknown): string | null {
     ...((inner.self_attested_attrs as Record<string, unknown> | undefined) ?? {}),
   };
 
-  return pickValue(attrs[env.NDI_ESIGN_ATTRIBUTE]);
+  return pickValue(attrs[attributeName]);
 }
 
 function extractHolderDid(message: unknown): string | null {
@@ -139,6 +143,10 @@ async function createNdiProofRequest(): Promise<NdiProofRequestData & { qrSvg: s
         {
           name: env.NDI_ESIGN_ATTRIBUTE,
           restrictions: [{ schema_name: env.NDI_ESIGN_SCHEMA }],
+        },
+        {
+          name: env.NDI_FULL_NAME_ATTRIBUTE,
+          restrictions: [{ schema_name: env.NDI_FOUNDATIONAL_ID_SCHEMA }],
         },
       ],
       purpose: "ekyc",
@@ -190,12 +198,14 @@ async function completeSignatureFromNdiPayload(threadId: string, payload: unknow
   }
 
   const signatureValue = extractEsignValue(payload);
+  const signerFullName = extractAttributeValue(payload, env.NDI_FULL_NAME_ATTRIBUTE);
   const holderDid = extractHolderDid(payload);
 
   console.log("NDI proof response received", {
     threadId,
     verificationResult,
     holderDidPresent: Boolean(holderDid),
+    signerFullNamePresent: Boolean(signerFullName),
     attributeKeys,
     signatureValueLength: signatureValue?.length ?? 0,
   });
@@ -220,6 +230,7 @@ async function completeSignatureFromNdiPayload(threadId: string, payload: unknow
 
   await signatureRequest.update({
     signerHolderDid: holderDid,
+    signerFullName,
     ndiSignatureImage: signatureValue,
     ndiProofReceivedAt: new Date(),
   });
@@ -229,6 +240,7 @@ async function completeSignatureFromNdiPayload(threadId: string, payload: unknow
     signatureRequestId: signatureRequest.id,
     documentId: signatureRequest.documentId,
     holderDidPresent: Boolean(holderDid),
+    signerFullNamePresent: Boolean(signerFullName),
   });
 }
 
@@ -304,6 +316,7 @@ export async function startNdiSignatureForRequest(requestId: string, user: Signe
     ndiSignatureImage: null,
     ndiProofReceivedAt: null,
     signerHolderDid: null,
+    signerFullName: null,
   });
 
   console.log("NDI signature proof request started", {
@@ -361,6 +374,7 @@ export async function getNdiSignatureResultForSigner(requestId: string, user: Si
     ready: true,
     signatureImage: signatureRequest.ndiSignatureImage,
     signerHolderDid: signatureRequest.signerHolderDid,
+    signerFullName: signatureRequest.signerFullName,
     signatureRequest: signatureRequest.toPublicData(),
   };
 }

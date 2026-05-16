@@ -1251,6 +1251,10 @@ function VerifyDocumentPage({ compact = false }) {
                     <dd>{result.verification?.signatureValid ? 'Valid' : 'Missing or invalid'}</dd>
                   </div>
                   <div>
+                    <dt>Signer name</dt>
+                    <dd>{result.verification?.envelope?.signatureRequest?.signerFullName ?? 'Not recorded'}</dd>
+                  </div>
+                  <div>
                     <dt>Signer DID</dt>
                     <dd>{result.verification?.envelope?.signatureRequest?.signerHolderDid ?? 'Not recorded'}</dd>
                   </div>

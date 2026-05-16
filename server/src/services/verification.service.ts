@@ -59,6 +59,7 @@ interface VerificationEnvelope {
   signatureRequest: {
     id: string;
     signerEmail: string;
+    signerFullName: string | null;
     signerHolderDid: string | null;
     ndiProofThreadId: string | null;
     placement: {
@@ -172,6 +173,7 @@ function buildEnvelope(document: Document, signatureRequest: SignatureRequest): 
     signatureRequest: {
       id: signatureRequest.id,
       signerEmail: signatureRequest.signerEmail,
+      signerFullName: signatureRequest.signerFullName,
       signerHolderDid: signatureRequest.signerHolderDid,
       ndiProofThreadId: signatureRequest.ndiProofThreadId,
       placement: {
