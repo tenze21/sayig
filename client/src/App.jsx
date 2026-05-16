@@ -169,6 +169,7 @@ function App() {
             {status && <p className="success-message workspace-message">{status}</p>}
             {activeTab === 'create' && <CreateDocumentPage token={token} />}
             {activeTab === 'requests' && <SignatureRequestsPage token={token} />}
+            {activeTab === 'verify' && <VerifyDocumentPage />}
             {activeTab === 'profile' && (
               <ProfilePage user={user} savedSignatureUrl={savedSignatureUrl} />
             )}
@@ -205,70 +206,83 @@ function App() {
           >
             Sign in
           </button>
-        </div>
-
-        <div className="form-heading">
-          <h2 id="auth-title">{mode === 'register' ? 'Create your account' : 'Welcome back'}</h2>
-          <p>
-            {mode === 'register'
-              ? 'Use an email, password, and optional signature image.'
-              : 'Enter your email and password to continue.'}
-          </p>
-        </div>
-
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <label>
-            Email address
-            <input
-              type="email"
-              name="email"
-              value={form.email}
-              onChange={updateField}
-              placeholder="name@example.com"
-              autoComplete="email"
-              required
-            />
-          </label>
-
-          <label>
-            Password
-            <input
-              type="password"
-              name="password"
-              value={form.password}
-              onChange={updateField}
-              placeholder="At least 8 characters"
-              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-              minLength={8}
-              required
-            />
-          </label>
-
-          {mode === 'register' && (
-            <label className="upload-box">
-              Signature image
-              <input
-                type="file"
-                name="signatureImage"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={updateField}
-              />
-              <span>{form.signatureImage ? form.signatureImage.name : 'PNG, JPEG, or WebP'}</span>
-              {signaturePreview && <img src={signaturePreview} alt="Signature preview" />}
-            </label>
-          )}
-
-          {error && <p className="error-message">{error}</p>}
-          {status && <p className="success-message">{status}</p>}
-
-          <button className="primary-action" type="submit" disabled={isSubmitting}>
-            {isSubmitting
-              ? 'Please wait...'
-              : mode === 'register'
-                ? 'Create account'
-                : 'Sign in'}
+          <button
+            type="button"
+            className={mode === 'verify' ? 'selected' : ''}
+            onClick={() => switchMode('verify')}
+          >
+            Verify
           </button>
-        </form>
+        </div>
+
+        {mode === 'verify' ? (
+          <VerifyDocumentPage compact />
+        ) : (
+          <>
+            <div className="form-heading">
+              <h2 id="auth-title">{mode === 'register' ? 'Create your account' : 'Welcome back'}</h2>
+              <p>
+                {mode === 'register'
+                  ? 'Use an email, password, and optional signature image.'
+                  : 'Enter your email and password to continue.'}
+              </p>
+            </div>
+
+            <form className="auth-form" onSubmit={handleSubmit}>
+              <label>
+                Email address
+                <input
+                  type="email"
+                  name="email"
+                  value={form.email}
+                  onChange={updateField}
+                  placeholder="name@example.com"
+                  autoComplete="email"
+                  required
+                />
+              </label>
+
+              <label>
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  value={form.password}
+                  onChange={updateField}
+                  placeholder="At least 8 characters"
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  minLength={8}
+                  required
+                />
+              </label>
+
+              {mode === 'register' && (
+                <label className="upload-box">
+                  Signature image
+                  <input
+                    type="file"
+                    name="signatureImage"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={updateField}
+                  />
+                  <span>{form.signatureImage ? form.signatureImage.name : 'PNG, JPEG, or WebP'}</span>
+                  {signaturePreview && <img src={signaturePreview} alt="Signature preview" />}
+                </label>
+              )}
+
+              {error && <p className="error-message">{error}</p>}
+              {status && <p className="success-message">{status}</p>}
+
+              <button className="primary-action" type="submit" disabled={isSubmitting}>
+                {isSubmitting
+                  ? 'Please wait...'
+                  : mode === 'register'
+                    ? 'Create account'
+                    : 'Sign in'}
+              </button>
+            </form>
+          </>
+        )}
       </section>
     </main>
   )
@@ -342,6 +356,14 @@ function Sidebar({ activeTab, onTabChange, user }) {
         >
           <span className="nav-icon" aria-hidden="true">o</span>
           <span>Profile</span>
+        </button>
+        <button
+          type="button"
+          className={activeTab === 'verify' ? 'nav-item active' : 'nav-item'}
+          onClick={() => onTabChange('verify')}
+        >
+          <span className="nav-icon" aria-hidden="true">#</span>
+          <span>Verify document</span>
         </button>
       </nav>
 
@@ -929,6 +951,121 @@ function SignatureRequestsPage({ token }) {
           )}
         </section>
       </div>
+    </div>
+  )
+}
+
+function VerifyDocumentPage({ compact = false }) {
+  const [file, setFile] = useState(null)
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+  const [isVerifying, setIsVerifying] = useState(false)
+
+  async function submitVerification(event) {
+    event.preventDefault()
+    setError('')
+    setResult(null)
+
+    if (!file) {
+      setError('Choose a PDF to verify.')
+      return
+    }
+
+    setIsVerifying(true)
+
+    try {
+      const body = new FormData()
+      body.append('document', file)
+      setResult(await request('/verify', {
+        method: 'POST',
+        body,
+      }))
+    } catch (verifyError) {
+      setError(verifyError.message)
+    } finally {
+      setIsVerifying(false)
+    }
+  }
+
+  return (
+    <div className={compact ? 'verify-stack compact' : 'content-stack verify-stack'}>
+      {!compact && (
+        <section className="profile-hero requests-hero">
+          <div className="request-emblem" aria-hidden="true">V</div>
+          <div>
+            <p className="eyebrow">Verification</p>
+            <h1>Verify a Sayig document</h1>
+            <p className="lede">Upload a signed PDF to check its hash, certificate, and blockchain anchor.</p>
+          </div>
+        </section>
+      )}
+
+      <section className={compact ? 'verify-panel compact' : 'builder-panel verify-panel'}>
+        <form className="auth-form" onSubmit={submitVerification}>
+          <label className="upload-box pdf-upload">
+            PDF document
+            <input
+              type="file"
+              accept="application/pdf"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+            <span>{file ? file.name : 'Choose a signed PDF'}</span>
+          </label>
+
+          {error && <p className="error-message">{error}</p>}
+
+          <button className="primary-action" type="submit" disabled={isVerifying}>
+            {isVerifying ? 'Verifying...' : 'Verify document'}
+          </button>
+        </form>
+
+        {result && (
+          <section className={result.verified ? 'verification-result valid' : 'verification-result invalid'}>
+            <div className="panel-heading compact">
+              <div>
+                <p className="panel-label">Result</p>
+                <h2>{result.verified ? 'Verified Sayig document' : 'No matching record'}</h2>
+              </div>
+              <span className={result.verified ? 'status-pill active' : 'status-pill'}>
+                {result.verified ? 'Valid' : 'Unknown'}
+              </span>
+            </div>
+
+            <dl className="verification-list">
+              <div>
+                <dt>Document hash</dt>
+                <dd>{result.documentHash}</dd>
+              </div>
+              {result.verified && (
+                <>
+                  <div>
+                    <dt>Envelope hash</dt>
+                    <dd>{result.verification?.envelopeHash ?? 'Not available'}</dd>
+                  </div>
+                  <div>
+                    <dt>Sayig signature</dt>
+                    <dd>{result.verification?.signatureValid ? 'Valid' : 'Missing or invalid'}</dd>
+                  </div>
+                  <div>
+                    <dt>Signer DID</dt>
+                    <dd>{result.verification?.envelope?.signatureRequest?.signerHolderDid ?? 'Not recorded'}</dd>
+                  </div>
+                  <div>
+                    <dt>Anchor</dt>
+                    <dd>
+                      {result.verification?.anchor?.checked
+                        ? result.verification.anchor.anchored
+                          ? `Anchored on chain ${result.verification.anchor.chainId}`
+                          : 'Not anchored'
+                        : result.verification?.anchor?.reason ?? 'Anchor not configured'}
+                    </dd>
+                  </div>
+                </>
+              )}
+            </dl>
+          </section>
+        )}
+      </section>
     </div>
   )
 }

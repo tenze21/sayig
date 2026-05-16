@@ -8,6 +8,7 @@ import { sequelize } from "../config/database";
 import { Document } from "../database/models/document.model";
 import { SignatureRequest } from "../database/models/signature-request.model";
 import { HttpError } from "../lib/http-error";
+import { createAndAnchorVerificationEnvelope } from "./verification.service";
 
 interface NdiProofRequestData {
   proofRequestThreadId: string;
@@ -254,7 +255,7 @@ async function completeSignatureFromNdiPayload(threadId: string, payload: unknow
     return;
   }
 
-  await sequelize.transaction(async (transaction) => {
+  const completed = await sequelize.transaction(async (transaction) => {
     const signatureRequest = await SignatureRequest.findOne({
       where: { ndiProofThreadId: threadId },
       transaction,
@@ -296,12 +297,14 @@ async function completeSignatureFromNdiPayload(threadId: string, payload: unknow
     });
 
     const signedPdf = Buffer.from(await pdf.save());
+    const signedPdfHash = createHash("sha256").update(signedPdf).digest("hex");
+    const signedAt = new Date();
 
     await document.update(
       {
         pdfData: signedPdf,
         fileSize: signedPdf.length,
-        sha256Hash: createHash("sha256").update(signedPdf).digest("hex"),
+        sha256Hash: signedPdfHash,
         status: "completed",
       },
       { transaction },
@@ -310,18 +313,36 @@ async function completeSignatureFromNdiPayload(threadId: string, payload: unknow
     await signatureRequest.update(
       {
         status: "signed",
-        signedAt: new Date(),
+        signedAt,
         signerHolderDid: holderDid,
       },
       { transaction },
     );
 
-    console.log("NDI signature applied to PDF", {
-      threadId,
-      signatureRequestId: signatureRequest.id,
+    return {
       documentId: document.id,
-      holderDidPresent: Boolean(holderDid),
-    });
+      signatureRequestId: signatureRequest.id,
+    };
+  });
+
+  if (!completed) {
+    return;
+  }
+
+  const [document, signatureRequest] = await Promise.all([
+    Document.findByPk(completed.documentId),
+    SignatureRequest.findByPk(completed.signatureRequestId),
+  ]);
+
+  if (document && signatureRequest) {
+    await createAndAnchorVerificationEnvelope(document, signatureRequest);
+  }
+
+  console.log("NDI signature applied to PDF", {
+    threadId,
+    signatureRequestId: completed.signatureRequestId,
+    documentId: completed.documentId,
+    holderDidPresent: Boolean(holderDid),
   });
 }
 

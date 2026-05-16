@@ -918,6 +918,58 @@ input:focus {
   padding: 18px;
 }
 
+.verify-stack.compact {
+  display: grid;
+  gap: 18px;
+}
+
+.verify-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.verify-panel.compact {
+  padding: 0;
+}
+
+.verification-result {
+  display: grid;
+  gap: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  padding: 16px;
+}
+
+.verification-result.valid {
+  border-color: rgba(24, 95, 88, 0.34);
+}
+
+.verification-result.invalid {
+  border-color: rgba(196, 49, 63, 0.32);
+}
+
+.verification-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.verification-list dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.verification-list dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 860px) {
   .auth-layout {
     grid-template-columns: 1fr;

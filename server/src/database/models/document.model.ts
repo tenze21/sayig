@@ -21,6 +21,13 @@ export class Document extends Model<InferAttributes<Document>, InferCreationAttr
   declare sha256Hash: string;
   declare pdfData: Buffer;
   declare pageCount: number;
+  declare verificationEnvelopeHash: CreationOptional<string | null>;
+  declare verificationEnvelope: CreationOptional<Record<string, unknown> | null>;
+  declare verificationSignature: CreationOptional<string | null>;
+  declare verificationSignerAddress: CreationOptional<string | null>;
+  declare anchorChainId: CreationOptional<number | null>;
+  declare anchorContractAddress: CreationOptional<string | null>;
+  declare anchorTransactionHash: CreationOptional<string | null>;
   declare status: CreationOptional<DocumentStatus>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
@@ -36,6 +43,11 @@ export class Document extends Model<InferAttributes<Document>, InferCreationAttr
       sha256Hash: this.sha256Hash,
       pageCount: this.pageCount,
       status: this.status,
+      verificationEnvelopeHash: this.verificationEnvelopeHash,
+      verificationSignerAddress: this.verificationSignerAddress,
+      anchorChainId: this.anchorChainId,
+      anchorContractAddress: this.anchorContractAddress,
+      anchorTransactionHash: this.anchorTransactionHash,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
     };
@@ -82,6 +94,34 @@ export function initDocumentModel(sequelize: Sequelize): void {
         type: DataTypes.INTEGER,
         allowNull: false,
       },
+      verificationEnvelopeHash: {
+        type: DataTypes.STRING(64),
+        allowNull: true,
+      },
+      verificationEnvelope: {
+        type: DataTypes.JSONB,
+        allowNull: true,
+      },
+      verificationSignature: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
+      verificationSignerAddress: {
+        type: DataTypes.STRING(42),
+        allowNull: true,
+      },
+      anchorChainId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      anchorContractAddress: {
+        type: DataTypes.STRING(42),
+        allowNull: true,
+      },
+      anchorTransactionHash: {
+        type: DataTypes.STRING(66),
+        allowNull: true,
+      },
       status: {
         type: DataTypes.ENUM("pending", "completed", "cancelled"),
         allowNull: false,
@@ -95,6 +135,8 @@ export function initDocumentModel(sequelize: Sequelize): void {
       tableName: "documents",
       indexes: [
         { fields: ["creator_user_id"] },
+        { fields: ["sha256_hash"] },
+        { fields: ["verification_envelope_hash"] },
         { fields: ["status"] },
       ],
     },
