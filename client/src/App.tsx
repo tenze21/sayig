@@ -12,14 +12,13 @@ import {
   LogOut,
   Mail,
   Maximize2,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   UserCheck,
   ZoomIn,
   ZoomOut,
   Check,
   X,
+  AlertTriangle,
 } from 'lucide-react'
 import 'react-pdf/dist/Page/TextLayer.css'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
@@ -105,16 +104,52 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+type ApiValidationIssue = {
+  path?: Array<string | number>
+  message?: string
+}
+
 async function request<T>(path: string, options: RequestInit = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, options)
   const contentType = response.headers.get('content-type') ?? ''
   const data = contentType.includes('application/json') ? await response.json() : null
 
   if (!response.ok) {
-    throw new Error(data?.message ?? 'Something went wrong. Please try again.')
+    throw new Error(formatApiError(data))
   }
 
   return data as T
+}
+
+function formatApiError(data: unknown) {
+  if (!data || typeof data !== 'object') return 'Something went wrong. Please try again.'
+
+  const payload = data as { message?: string; errors?: ApiValidationIssue[] }
+  if (Array.isArray(payload.errors) && payload.errors.length > 0) {
+    const fields = payload.errors
+      .map((issue) => formatValidationIssue(issue))
+      .filter(Boolean)
+
+    if (fields.length > 0) return fields.join(' ')
+  }
+
+  return payload.message ?? 'Something went wrong. Please try again.'
+}
+
+function formatValidationIssue(issue: ApiValidationIssue) {
+  const fieldName = issue.path?.length ? formatFieldName(String(issue.path[issue.path.length - 1])) : ''
+  const message = issue.message?.trim()
+
+  if (fieldName && message) return `${fieldName}: ${message}`
+  if (fieldName) return `${fieldName} needs attention.`
+  return message ?? ''
+}
+
+function formatFieldName(value: string) {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
 async function authRequest<T>(path: string, token: string, options: RequestInit = {}) {
@@ -284,9 +319,9 @@ export function AuthPage({ onSessionStatus }: { onSessionStatus: (value: string)
       >
         <div className="relative z-10 grid max-w-2xl justify-items-center">
           <DragonLogo size="full" state={error ? 'error' : status ? 'success' : undefined} />
-          <p className="mt-8 font-dzongkha text-sm font-bold uppercase text-gold">Sayig</p>
+          <p className="mt-8 font-dzongkha text-2xl font-bold uppercase text-gold md:text-3xl">Sayig</p>
           <h1 className="mt-3 max-w-xl text-4xl font-bold leading-tight text-[#fff8df] md:text-5xl">
-            Sealed by the dragon. Trusted by Bhutan.
+            Sayig. Sealing trust into every document.
           </h1>
           <p className="mt-5 max-w-lg text-base font-medium leading-7 text-brass md:text-lg">
             Secure signing for official documents, anchored by the Sayig dragon seal.
@@ -358,9 +393,9 @@ export function AuthPage({ onSessionStatus }: { onSessionStatus: (value: string)
 
             {mode === 'register' && (
               <FieldLabel text="Signature image">
-                <div className="auth-upload-zone grid gap-3 rounded-lg border border-dashed border-brass bg-[#fbf8ee] p-4">
+                <div className={uploadZoneClass}>
                   <input
-                    className="text-sm font-semibold text-sage file:mr-4 file:min-h-12 file:rounded-md file:border file:border-borderGold file:bg-white file:px-4 file:font-bold file:text-ink"
+                    className={fileInputClass}
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     {...register('signatureImage')}
@@ -422,7 +457,7 @@ export function DashboardLayout({
 
   return (
     <main className="min-h-svh bg-parchment pb-24 text-ink md:pb-0">
-      <header className="sticky top-0 z-20 flex min-h-[65px] items-center justify-between gap-5 border-b border-brass bg-parchment px-5 py-3 lg:px-8">
+      <header className="sticky top-0 z-40 flex min-h-[65px] items-center justify-between gap-5 border-b border-brass bg-parchment px-5 py-3 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <DragonLogo size="compact" />
           <div className="hidden min-w-0 sm:block">
@@ -452,17 +487,16 @@ export function DashboardLayout({
 
       <div
         className={[
-          'grid min-h-[calc(100svh-65px)] grid-cols-1 transition-[grid-template-columns] duration-300 md:grid-cols-[240px_minmax(0,1fr)]',
-          isEffectiveSidebarCollapsed ? 'md:grid-cols-[72px_minmax(0,1fr)]' : '',
+          'grid min-h-[calc(100svh-65px)] grid-cols-1 transition-[grid-template-columns] duration-300 md:grid-cols-[280px_minmax(0,1fr)]',
+          isEffectiveSidebarCollapsed ? 'md:grid-cols-[80px_minmax(0,1fr)]' : '',
         ].join(' ')}
       >
         <Sidebar
           user={user}
           collapsed={isEffectiveSidebarCollapsed}
-          onToggle={() => setIsSidebarCollapsed((current) => !current)}
           onHoverChange={setIsTabletHoveringSidebar}
         />
-        <section className="mx-auto w-full max-w-6xl px-4 py-6 md:py-8 lg:px-6">
+        <section className="mx-auto w-full max-w-[1440px] px-4 py-6 md:py-8 lg:px-5 xl:px-6">
           {sessionStatus && <StateMessage tone="success">{sessionStatus}</StateMessage>}
           <Routes>
             <Route path="/" element={<Navigate to="/create" replace />} />
@@ -487,12 +521,10 @@ export function DashboardLayout({
 export function Sidebar({
   user,
   collapsed,
-  onToggle,
   onHoverChange,
 }: {
   user: User
   collapsed: boolean
-  onToggle: () => void
   onHoverChange: (hovering: boolean) => void
 }) {
   return (
@@ -500,13 +532,13 @@ export function Sidebar({
       layout
       transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       className={[
-        'sidebar-scale-texture fixed inset-x-3 bottom-3 z-30 rounded-xl border border-borderGold border-l-4 border-l-emerald bg-parchment p-3 md:sticky md:inset-auto md:top-[65px] md:flex md:h-[calc(100svh-65px)] md:flex-col md:rounded-none md:border-b-0 md:border-r md:p-4',
+        'sidebar-scale-texture fixed inset-x-2 bottom-3 z-30 rounded-xl border border-borderGold border-l-4 border-l-emerald bg-parchment p-3 md:sticky md:inset-auto md:top-[65px] md:z-10 md:flex md:h-[calc(100svh-65px)] md:flex-col md:overflow-y-auto md:overscroll-contain md:rounded-none md:border-b-0 md:border-r md:p-4',
         collapsed ? 'md:px-3' : '',
       ].join(' ')}
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
     >
-      <div className="hidden items-center justify-between gap-2 border-b border-borderGold pb-4 md:flex">
+      <div className="hidden items-center gap-3 border-b border-borderGold pb-4 md:flex">
         <div className="flex min-w-0 items-center gap-3">
           <DragonLogo size="compact" />
           <motion.div
@@ -518,14 +550,6 @@ export function Sidebar({
             <span className="block text-sm text-sage">Government signing</span>
           </motion.div>
         </div>
-        <button
-          type="button"
-          className="hidden min-h-10 w-10 shrink-0 place-items-center rounded-md border border-borderGold bg-white text-emerald hover:border-brass md:grid"
-          onClick={onToggle}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-        </button>
       </div>
 
       <div className="mt-5 hidden items-center gap-2 border-b border-borderGold pb-4 md:flex">
@@ -540,7 +564,7 @@ export function Sidebar({
         </motion.div>
       </div>
 
-      <nav className="grid grid-cols-3 gap-2 md:mt-5 md:grid-cols-1" aria-label="Main navigation">
+      <nav className="grid grid-cols-4 gap-2 md:mt-5 md:grid-cols-1" aria-label="Main navigation">
         <NavItem collapsed={collapsed} to="/create" icon={<DocumentGoldDotIcon />} label="Create document" />
         <NavItem collapsed={collapsed} to="/requests" icon={<ScaleEnvelopeIcon />} label="Signature requests" />
         <NavItem collapsed={collapsed} to="/verify" icon={<DragonSealMark />} label="Verify document" />
@@ -603,6 +627,7 @@ export function CreateDocumentPage({
   savedSignatureUrl: string
 }) {
   const overlayRef = useRef<HTMLDivElement | null>(null)
+  const sealDragRef = useRef<{ offsetX: number; offsetY: number } | null>(null)
   const [title, setTitle] = useState('')
   const [signerEmail, setSignerEmail] = useState('')
   const [pdfFile, setPdfFile] = useState<File | null>(null)
@@ -613,6 +638,7 @@ export function CreateDocumentPage({
   const [zoom, setZoom] = useState(1)
   const [placement, setPlacement] = useState<DOMRectShape | null>(null)
   const [isPlacementConfirmed, setIsPlacementConfirmed] = useState(false)
+  const [isDraggingSeal, setIsDraggingSeal] = useState(false)
   const [createStatus, setCreateStatus] = useState('')
   const [createError, setCreateError] = useState('')
   const [isSending, setIsSending] = useState(false)
@@ -623,6 +649,33 @@ export function CreateDocumentPage({
   const detailsComplete = hasDocumentDetails
   const pdfComplete = Boolean(pdfFile)
   const sealComplete = Boolean(placement && isPlacementConfirmed)
+
+  useEffect(() => {
+    if (!pdfFile || !pageSize || !overlayRef.current) return
+
+    const bounds = overlayRef.current.getBoundingClientRect()
+    const width = Math.min(SIGNATURE_PLACEMENT_SIZE.width * renderScale, bounds.width)
+    const height = Math.min(SIGNATURE_PLACEMENT_SIZE.height * renderScale, bounds.height)
+
+    setPlacement((current) => {
+      if (!current) {
+        return {
+          x: Math.max((bounds.width - width) / 2, 0),
+          y: Math.max((bounds.height - height) / 2, 0),
+          width,
+          height,
+        }
+      }
+
+      return {
+        x: Math.min(Math.max(current.x, 0), Math.max(bounds.width - width, 0)),
+        y: Math.min(Math.max(current.y, 0), Math.max(bounds.height - height, 0)),
+        width,
+        height,
+      }
+    })
+    setIsPlacementConfirmed(false)
+  }, [pdfFile, pageNumber, pageSize, renderScale])
 
   function handlePdfChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null
@@ -647,7 +700,7 @@ export function CreateDocumentPage({
     setIsPlacementConfirmed(false)
   }
 
-  function getLocalPoint(event: Pick<React.MouseEvent<HTMLDivElement>, 'clientX' | 'clientY'>) {
+  function getLocalPoint(event: Pick<React.PointerEvent<HTMLDivElement>, 'clientX' | 'clientY'>) {
     const bounds = overlayRef.current!.getBoundingClientRect()
     return {
       x: Math.min(Math.max(event.clientX - bounds.left, 0), bounds.width),
@@ -655,21 +708,70 @@ export function CreateDocumentPage({
     }
   }
 
-  function getFixedPlacement(point: { x: number; y: number }) {
+  function getDraggedPlacement(point: { x: number; y: number }) {
     const bounds = overlayRef.current!.getBoundingClientRect()
-    const width = Math.min(SIGNATURE_PLACEMENT_SIZE.width * renderScale, bounds.width)
-    const height = Math.min(SIGNATURE_PLACEMENT_SIZE.height * renderScale, bounds.height)
+    const width = placement?.width ?? Math.min(SIGNATURE_PLACEMENT_SIZE.width * renderScale, bounds.width)
+    const height = placement?.height ?? Math.min(SIGNATURE_PLACEMENT_SIZE.height * renderScale, bounds.height)
+    const dragOffset = sealDragRef.current ?? { offsetX: width / 2, offsetY: height / 2 }
+
     return {
-      x: Math.min(Math.max(point.x - width / 2, 0), bounds.width - width),
-      y: Math.min(Math.max(point.y - height / 2, 0), bounds.height - height),
+      x: Math.min(Math.max(point.x - dragOffset.offsetX, 0), Math.max(bounds.width - width, 0)),
+      y: Math.min(Math.max(point.y - dragOffset.offsetY, 0), Math.max(bounds.height - height, 0)),
       width,
       height,
     }
   }
 
-  function placeSignature(event: React.MouseEvent<HTMLDivElement>) {
-    if (!pdfFile || !overlayRef.current) return
-    setPlacement(getFixedPlacement(getLocalPoint(event)))
+  function beginSealDrag(event: React.PointerEvent<HTMLDivElement>) {
+    if (!placement || !overlayRef.current) return
+    event.preventDefault()
+    event.stopPropagation()
+    const point = getLocalPoint(event)
+    sealDragRef.current = {
+      offsetX: point.x - placement.x,
+      offsetY: point.y - placement.y,
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setIsDraggingSeal(true)
+    setIsPlacementConfirmed(false)
+  }
+
+  function dragSeal(event: React.PointerEvent<HTMLDivElement>) {
+    if (!sealDragRef.current || !overlayRef.current) return
+    event.preventDefault()
+    setPlacement(getDraggedPlacement(getLocalPoint(event)))
+  }
+
+  function endSealDrag(event: React.PointerEvent<HTMLDivElement>) {
+    if (!sealDragRef.current) return
+    sealDragRef.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    setIsDraggingSeal(false)
+  }
+
+  function nudgeSeal(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!placement || !overlayRef.current) return
+
+    const distance = event.shiftKey ? 24 : 8
+    const directions: Record<string, { x: number; y: number }> = {
+      ArrowUp: { x: 0, y: -distance },
+      ArrowDown: { x: 0, y: distance },
+      ArrowLeft: { x: -distance, y: 0 },
+      ArrowRight: { x: distance, y: 0 },
+    }
+    const direction = directions[event.key]
+
+    if (!direction) return
+
+    event.preventDefault()
+    const bounds = overlayRef.current.getBoundingClientRect()
+    setPlacement({
+      ...placement,
+      x: Math.min(Math.max(placement.x + direction.x, 0), Math.max(bounds.width - placement.width, 0)),
+      y: Math.min(Math.max(placement.y + direction.y, 0), Math.max(bounds.height - placement.height, 0)),
+    })
     setIsPlacementConfirmed(false)
   }
 
@@ -699,6 +801,10 @@ export function CreateDocumentPage({
       setCreateError('Document title is required.')
       return
     }
+    if (!signerEmail.trim()) {
+      setCreateError('Signer email is required.')
+      return
+    }
     if (!pdfFile) {
       setCreateError('Choose a PDF before creating a request.')
       return
@@ -708,11 +814,11 @@ export function CreateDocumentPage({
       return
     }
     if (!pdfPlacement) {
-      setCreateError('Place the signature marker on the PDF before sending.')
+      setCreateError('Drag the seal onto the PDF before sending.')
       return
     }
     if (!isPlacementConfirmed) {
-      setCreateError('Confirm the signature position with Seal here before sending.')
+      setCreateError('Confirm the dragged seal position with Seal here before sending.')
       return
     }
 
@@ -780,8 +886,8 @@ export function CreateDocumentPage({
         </p>
       </section>
 
-      <div className="grid items-start gap-6 md:grid-cols-[320px_minmax(0,1fr)] lg:grid-cols-[360px_minmax(0,1fr)]">
-        <section className="grid gap-4 rounded-lg border border-borderGold border-t-4 border-t-emerald bg-[#fffdf7] p-5 md:sticky md:top-24 md:p-6">
+      <div className="grid items-stretch gap-5 md:grid-cols-[420px_minmax(0,1fr)] lg:grid-cols-[460px_minmax(0,1fr)] xl:grid-cols-[500px_minmax(0,1fr)]">
+        <section className="grid h-full gap-4 rounded-lg border border-borderGold border-t-4 border-t-emerald bg-[#fffdf7] p-5 md:sticky md:top-24 md:min-h-[760px] md:p-6">
           <div className="flex items-center justify-between gap-3">
             <PanelHeading eyebrow="Step 1" title="Document details" />
             <div className="flex items-center gap-1.5" aria-label="Completion steps">
@@ -810,9 +916,9 @@ export function CreateDocumentPage({
             />
           </FieldLabel>
           <FieldLabel text="PDF document">
-            <div className="rounded-lg border border-dashed border-brass bg-[#fbf8ee] p-4">
+            <div className={uploadZoneClass}>
               <input
-                className="text-sm font-semibold text-sage file:mr-4 file:min-h-12 file:rounded-md file:border file:border-borderGold file:bg-white file:px-4 file:font-bold file:text-ink"
+                className={fileInputClass}
                 type="file"
                 accept="application/pdf"
                 onChange={handlePdfChange}
@@ -857,6 +963,7 @@ export function CreateDocumentPage({
           <button
             className={[
               authCtaButtonClass,
+              'signature-request-cta',
               isSending ? 'dragon-sending-active' : '',
             ].join(' ')}
             type="button"
@@ -866,17 +973,17 @@ export function CreateDocumentPage({
             {isSending ? (
               <>
                 <span className="dragon-scale-loader" aria-hidden="true" />
-                Sending for sealing...
+                Sending signature request...
               </>
             ) : (
-              'Send for dragon sealing'
+              'Send signature request'
             )}
           </button>
         </section>
 
-        <section className="min-w-0 rounded-lg border border-borderGold bg-parchment p-4 md:p-6">
+        <section className="flex min-w-0 flex-col rounded-lg border border-borderGold bg-parchment p-4 md:min-h-[760px] md:p-6">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <PanelHeading eyebrow="PDF workbench" title="Place the seal" />
+            <PanelHeading eyebrow="PDF workbench" title="Drag the seal" />
             {pageCount > 0 && (
               <div className="flex flex-wrap items-center gap-2" aria-label="PDF toolbar">
                 <button className={iconButtonClass} type="button" onClick={() => setZoom((current) => Math.max(0.7, roundPoint(current - 0.1)))}>
@@ -901,10 +1008,12 @@ export function CreateDocumentPage({
             )}
           </div>
 
-          <div className="grid min-h-[420px] place-items-center overflow-auto rounded-lg border border-brass bg-[#f3eddf] p-3 md:min-h-[560px] md:p-5">
+          <div className="grid min-h-[420px] flex-1 place-items-center overflow-auto rounded-lg border border-brass bg-[#f3eddf] p-3 md:min-h-0 md:p-5">
             {!pdfFile ? (
               <div className="grid place-items-center p-8 text-center">
-                <DragonSilhouette />
+                <div className="grid h-24 w-24 place-items-center rounded-full border-2 border-brass bg-[#fff8df] shadow-[0_0_0_6px_rgba(212,175,55,0.12)]">
+                  <DragonLogo size="large" />
+                </div>
                 <h2 className="mt-4 text-2xl font-bold text-ink">Upload a PDF to begin sealing</h2>
               </div>
             ) : (
@@ -924,23 +1033,36 @@ export function CreateDocumentPage({
                   />
                   <div
                     ref={overlayRef}
-                    className="absolute inset-0 cursor-crosshair"
-                    onClick={placeSignature}
+                    className="absolute inset-0 cursor-default"
                   >
                     {placement && (
                       <div
-                        className="gold-stamp-animation absolute grid select-none place-items-center rounded-full border-2 border-gold bg-[#fff8df] text-xs font-black text-emerald shadow-[0_0_0_4px_rgba(212,175,55,0.18)]"
+                        className={[
+                          'gold-stamp-animation absolute grid touch-none select-none place-items-center rounded-full border-2 border-gold bg-[#fff8df] text-xs font-black text-emerald shadow-[0_0_0_4px_rgba(212,175,55,0.18)]',
+                          isDraggingSeal ? 'cursor-grabbing ring-2 ring-brass' : 'cursor-grab',
+                        ].join(' ')}
                         style={{
                           left: placement.x,
                           top: placement.y,
                           width: placement.width,
                           height: placement.height,
                         }}
+                        role="button"
+                        tabIndex={0}
+                        aria-label="Drag seal position"
+                        onPointerDown={beginSealDrag}
+                        onPointerMove={dragSeal}
+                        onPointerUp={endSealDrag}
+                        onPointerCancel={endSealDrag}
+                        onKeyDown={nudgeSeal}
                       >
                         <DragonLogo size="compact" />
                         <button
                           type="button"
                           className="absolute -bottom-12 left-1/2 min-h-10 -translate-x-1/2 whitespace-nowrap rounded-md border border-gold bg-gold px-4 text-sm font-black text-emerald"
+                          onPointerDown={(event) => {
+                            event.stopPropagation()
+                          }}
                           onClick={(event) => {
                             event.stopPropagation()
                             setIsPlacementConfirmed(true)
@@ -1326,9 +1448,9 @@ export function VerifyDocumentPage() {
       <section className={panelClass}>
         <form className="grid gap-4" onSubmit={submitVerification}>
           <FieldLabel text="PDF document">
-            <div className="rounded-lg border border-dashed border-brass bg-[#fbf8ee] p-4">
+            <div className={uploadZoneClass}>
               <input
-                className="text-sm font-semibold text-sage file:mr-4 file:min-h-12 file:rounded-md file:border file:border-borderGold file:bg-white file:px-4 file:font-bold file:text-ink"
+                className={fileInputClass}
                 type="file"
                 accept="application/pdf"
                 onChange={(event) => setFile(event.target.files?.[0] ?? null)}
@@ -1728,11 +1850,21 @@ export function StateMessage({ tone, children }: { tone: 'success' | 'error'; ch
     <p
       className={
         tone === 'success'
-          ? 'state-message-success rounded-md border border-brass/50 bg-[#fff8df] px-4 py-3 text-sm font-bold leading-6 text-emerald'
-          : 'state-message-error rounded-md border border-crimson/30 bg-[#fbefec] px-4 py-3 text-sm font-bold leading-6 text-crimson'
+          ? 'state-message-success flex items-start gap-3 rounded-md border border-brass/50 bg-[#fff8df] px-4 py-3 text-sm font-bold leading-6 text-emerald'
+          : 'state-message-error flex items-start gap-3 rounded-md border border-crimson/30 bg-[#fbefec] px-4 py-3 text-sm font-bold leading-6 text-crimson'
       }
+      role={tone === 'error' ? 'alert' : 'status'}
     >
-      {children}
+      <span
+        className={[
+          'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border',
+          tone === 'success' ? 'border-brass bg-[#fff8df] text-emerald' : 'border-crimson/50 bg-white text-crimson',
+        ].join(' ')}
+        aria-hidden="true"
+      >
+        {tone === 'success' ? <Check size={13} strokeWidth={3} /> : <AlertTriangle size={13} strokeWidth={2.8} />}
+      </span>
+      <span>{children}</span>
     </p>
   )
 }
@@ -1834,7 +1966,7 @@ export function NDIModal({
               </div>
               {proof?.qrSvg ? (
                 <div
-                  className="relative z-10 w-full max-w-[280px] rounded-lg border border-borderGold bg-white p-3"
+                  className="ndi-qr-frame relative z-10 grid aspect-square w-full max-w-[280px] place-items-center overflow-hidden rounded-lg border border-borderGold bg-white p-3"
                   dangerouslySetInnerHTML={{ __html: proof.qrSvg }}
                 />
               ) : (
@@ -1853,8 +1985,8 @@ export function NDIModal({
 
             {isSuccess && (
               <div className="grid gap-3 rounded-lg border border-brass bg-[#fff8df] p-4 text-center">
-                <div className="dragon-success-spread mx-auto">
-                  <DragonSilhouette />
+                <div className="dragon-success-spread mx-auto grid h-20 w-20 place-items-center rounded-full border-2 border-gold bg-white shadow-[0_0_0_6px_rgba(212,175,55,0.14)]">
+                  <DragonLogo size="large" state="success" />
                 </div>
                 <p className="font-bold text-emerald">Document sealed by the dragon</p>
               </div>
@@ -1910,7 +2042,7 @@ function VerificationItem({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-xs font-black uppercase text-sage">{label}</dt>
-      <dd className="mt-1 break-words font-mono text-sm leading-6 text-ink">{value}</dd>
+      <dd className="mt-1 break-words text-base font-semibold leading-6 text-ink">{value}</dd>
     </div>
   )
 }
@@ -1986,6 +2118,10 @@ function DragonSealMark() {
 
 const inputClass =
   'min-h-12 w-full rounded-md border border-borderGold bg-white px-3 text-ink outline-none placeholder:text-sage/70 focus:border-brass focus:ring-2 focus:ring-emerald/20'
+const uploadZoneClass =
+  'dragon-upload-zone grid gap-3 rounded-lg border border-dashed border-brass bg-[#fbf8ee] p-4'
+const fileInputClass =
+  'dragon-file-input text-sm font-semibold text-sage file:mr-4 file:min-h-12 file:rounded-md file:border file:border-borderGold file:bg-white file:px-4 file:font-bold file:text-ink'
 const authCtaButtonClass =
   'auth-dragon-cta inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md border border-emerald bg-emerald px-4 text-sm font-bold text-gold transition duration-200 hover:-translate-y-0.5 hover:border-brass active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70'
 const secondaryButtonClass =

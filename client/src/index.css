@@ -109,19 +109,58 @@ a:active::after {
   pointer-events: none;
 }
 
-.auth-upload-zone {
+.auth-upload-zone,
+.dragon-upload-zone {
   background-image: none;
   transition:
     border-color 180ms ease,
-    background-color 180ms ease;
+    background-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
-.auth-upload-zone:hover {
+.auth-upload-zone:hover,
+.auth-upload-zone:focus-within,
+.dragon-upload-zone:hover,
+.dragon-upload-zone:focus-within {
   border-color: #d4af37;
   background-color: #fff8df;
+  box-shadow: inset 0 0 0 1px rgba(199, 161, 27, 0.45);
   background-image:
     radial-gradient(circle at 50% 100%, rgba(199, 161, 27, 0.16) 0 8px, transparent 8.5px);
   background-size: 24px 16px;
+}
+
+.dragon-file-input::file-selector-button {
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.dragon-file-input:hover::file-selector-button,
+.dragon-file-input:focus-visible::file-selector-button {
+  border-color: #d4af37;
+  background-color: #0f3d2f;
+  color: #d4af37;
+  transform: translateY(-1px);
+}
+
+.dragon-file-input:focus-visible {
+  outline: 2px solid rgba(212, 175, 55, 0.8);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.ndi-qr-frame svg,
+.ndi-qr-frame img,
+.ndi-qr-frame canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
 }
 
 .auth-dragon-cta {
@@ -142,6 +181,42 @@ a:active::after {
   animation: dragon-eye-blink 300ms ease-out 1;
 }
 
+.signature-request-cta {
+  box-shadow: inset 0 0 0 0 rgba(212, 175, 55, 0);
+}
+
+.signature-request-cta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background-image:
+    radial-gradient(circle at 50% 100%, rgba(212, 175, 55, 0.28) 0 7px, transparent 7.5px);
+  background-size: 22px 15px;
+  transform: translateX(-22px);
+  transition:
+    opacity 180ms ease,
+    transform 260ms ease;
+}
+
+.signature-request-cta:hover,
+.signature-request-cta:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px rgba(212, 175, 55, 0.88),
+    0 0 0 3px rgba(212, 175, 55, 0.14);
+}
+
+.signature-request-cta:hover::before,
+.signature-request-cta:focus-visible::before {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.signature-request-cta > * {
+  position: relative;
+  z-index: 1;
+}
+
 .state-message-success {
   position: relative;
   overflow: hidden;
@@ -158,19 +233,6 @@ a:active::after {
 
 .state-message-error {
   position: relative;
-}
-
-.state-message-error::before {
-  content: "";
-  display: inline-block;
-  width: 16px;
-  height: 10px;
-  margin-right: 8px;
-  border: 2px solid #0f3d2f;
-  border-left: 0;
-  border-radius: 0 999px 999px 0;
-  filter: saturate(0.2);
-  vertical-align: -1px;
 }
 
 .gold-stamp-animation {
