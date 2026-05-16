@@ -1,13 +1,11 @@
-/* eslint-disable no-console */
 import { createHash } from "node:crypto";
 import { connect, nkeyAuthenticator, StringCodec, type NatsConnection } from "nats";
-import { PDFDocument, type PDFImage } from "pdf-lib";
 import QRCode from "qrcode";
 import env from "../config/env";
-import { sequelize } from "../config/database";
 import { Document } from "../database/models/document.model";
 import { SignatureRequest } from "../database/models/signature-request.model";
 import { HttpError } from "../lib/http-error";
+import { createAndAnchorVerificationEnvelope } from "./verification.service";
 
 interface NdiProofRequestData {
   proofRequestThreadId: string;
@@ -19,6 +17,18 @@ type SignerUser = {
   id: string;
   email: string;
 };
+
+interface CompleteEncryptedSignatureInput {
+  requestId: string;
+  user: SignerUser;
+  file: Express.Multer.File;
+  plaintextSha256Hash: string;
+  encryption: {
+    algorithm: string;
+    salt: string;
+    iv: string;
+  };
+}
 
 const sc = StringCodec();
 let natsConnectionPromise: Promise<NatsConnection> | null = null;
@@ -72,6 +82,10 @@ function extractPresentationPayload(message: unknown) {
 }
 
 function extractEsignValue(message: unknown): string | null {
+  return extractAttributeValue(message, env.NDI_ESIGN_ATTRIBUTE);
+}
+
+function extractAttributeValue(message: unknown, attributeName: string): string | null {
   const inner = extractPresentationPayload(message);
   const presentation = inner.requested_presentation as {
     revealed_attrs?: Record<string, unknown>;
@@ -83,7 +97,7 @@ function extractEsignValue(message: unknown): string | null {
     ...((inner.self_attested_attrs as Record<string, unknown> | undefined) ?? {}),
   };
 
-  return pickValue(attrs[env.NDI_ESIGN_ATTRIBUTE]);
+  return pickValue(attrs[attributeName]);
 }
 
 function extractHolderDid(message: unknown): string | null {
@@ -111,65 +125,6 @@ function getAttributeKeys(message: unknown): string[] {
   return Object.keys(attrs);
 }
 
-function parseImageBase64(value: string): { bytes: Buffer; mimeType: string | null } {
-  const dataUrlMatch = /^data:([^;]+);base64,(.+)$/i.exec(value.trim());
-
-  if (dataUrlMatch) {
-    return {
-      bytes: Buffer.from(dataUrlMatch[2]!, "base64"),
-      mimeType: dataUrlMatch[1]!.toLowerCase(),
-    };
-  }
-
-  return {
-    bytes: Buffer.from(value.trim(), "base64"),
-    mimeType: null,
-  };
-}
-
-function detectImageMimeType(bytes: Buffer): "image/png" | "image/jpeg" | null {
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
-    return "image/png";
-  }
-
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return "image/jpeg";
-  }
-
-  return null;
-}
-
-async function embedSignatureImage(pdf: PDFDocument, signatureValue: string): Promise<PDFImage> {
-  const image = parseImageBase64(signatureValue);
-  const detectedMimeType = detectImageMimeType(image.bytes);
-  const mimeType = detectedMimeType ?? image.mimeType;
-
-  if (mimeType === "image/png") {
-    return pdf.embedPng(image.bytes);
-  }
-
-  if (mimeType === "image/jpeg" || mimeType === "image/jpg") {
-    return pdf.embedJpg(image.bytes);
-  }
-
-  try {
-    return await pdf.embedPng(image.bytes);
-  }
-  catch {
-    return pdf.embedJpg(image.bytes);
-  }
-}
-
 async function createNdiProofRequest(): Promise<NdiProofRequestData & { qrSvg: string }> {
   if (!env.NDI_ACCESS_TOKEN) {
     throw new HttpError(503, "NDI access token is not configured.");
@@ -188,6 +143,10 @@ async function createNdiProofRequest(): Promise<NdiProofRequestData & { qrSvg: s
         {
           name: env.NDI_ESIGN_ATTRIBUTE,
           restrictions: [{ schema_name: env.NDI_ESIGN_SCHEMA }],
+        },
+        {
+          name: env.NDI_FULL_NAME_ATTRIBUTE,
+          restrictions: [{ schema_name: env.NDI_FOUNDATIONAL_ID_SCHEMA }],
         },
       ],
       purpose: "ekyc",
@@ -239,12 +198,14 @@ async function completeSignatureFromNdiPayload(threadId: string, payload: unknow
   }
 
   const signatureValue = extractEsignValue(payload);
+  const signerFullName = extractAttributeValue(payload, env.NDI_FULL_NAME_ATTRIBUTE);
   const holderDid = extractHolderDid(payload);
 
   console.log("NDI proof response received", {
     threadId,
     verificationResult,
     holderDidPresent: Boolean(holderDid),
+    signerFullNamePresent: Boolean(signerFullName),
     attributeKeys,
     signatureValueLength: signatureValue?.length ?? 0,
   });
@@ -254,74 +215,32 @@ async function completeSignatureFromNdiPayload(threadId: string, payload: unknow
     return;
   }
 
-  await sequelize.transaction(async (transaction) => {
-    const signatureRequest = await SignatureRequest.findOne({
-      where: { ndiProofThreadId: threadId },
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    });
+  const signatureRequest = await SignatureRequest.findOne({
+    where: { ndiProofThreadId: threadId },
+  });
 
-    if (!signatureRequest || signatureRequest.status !== "pending") {
-      console.warn("No pending signature request matched NDI proof response", {
-        threadId,
-        found: Boolean(signatureRequest),
-        status: signatureRequest?.status,
-      });
-      return;
-    }
-
-    const document = await Document.findByPk(signatureRequest.documentId, {
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    });
-
-    if (!document) {
-      console.warn("NDI proof response matched a signature request with no document", {
-        threadId,
-        signatureRequestId: signatureRequest.id,
-        documentId: signatureRequest.documentId,
-      });
-      return;
-    }
-
-    const pdf = await PDFDocument.load(document.pdfData);
-    const page = pdf.getPage(signatureRequest.pageNumber - 1);
-    const signatureImage = await embedSignatureImage(pdf, signatureValue);
-
-    page.drawImage(signatureImage, {
-      x: signatureRequest.x,
-      y: signatureRequest.y,
-      width: signatureRequest.width,
-      height: signatureRequest.height,
-    });
-
-    const signedPdf = Buffer.from(await pdf.save());
-
-    await document.update(
-      {
-        pdfData: signedPdf,
-        fileSize: signedPdf.length,
-        sha256Hash: createHash("sha256").update(signedPdf).digest("hex"),
-        status: "completed",
-      },
-      { transaction },
-    );
-
-    await signatureRequest.update(
-      {
-        status: "signed",
-        signedAt: new Date(),
-        signerHolderDid: holderDid,
-      },
-      { transaction },
-    );
-
-    console.log("NDI signature applied to PDF", {
+  if (!signatureRequest || signatureRequest.status !== "pending") {
+    console.warn("No pending signature request matched NDI proof response", {
       threadId,
-      signatureRequestId: signatureRequest.id,
-      documentId: document.id,
-      holderDidPresent: Boolean(holderDid),
+      found: Boolean(signatureRequest),
+      status: signatureRequest?.status,
     });
+    return;
+  }
+
+  await signatureRequest.update({
+    signerHolderDid: holderDid,
+    signerFullName,
+    ndiSignatureImage: signatureValue,
+    ndiProofReceivedAt: new Date(),
+  });
+
+  console.log("NDI signature proof stored for browser-side signing", {
+    threadId,
+    signatureRequestId: signatureRequest.id,
+    documentId: signatureRequest.documentId,
+    holderDidPresent: Boolean(holderDid),
+    signerFullNamePresent: Boolean(signerFullName),
   });
 }
 
@@ -394,6 +313,10 @@ export async function startNdiSignatureForRequest(requestId: string, user: Signe
   await signatureRequest.update({
     signerUserId: user.id,
     ndiProofThreadId: proofRequest.proofRequestThreadId,
+    ndiSignatureImage: null,
+    ndiProofReceivedAt: null,
+    signerHolderDid: null,
+    signerFullName: null,
   });
 
   console.log("NDI signature proof request started", {
@@ -424,6 +347,87 @@ export async function getSignatureRequestForSigner(requestId: string, user: Sign
   }
 
   const document = await Document.findByPk(signatureRequest.documentId);
+
+  return signatureRequest.toPublicData(document);
+}
+
+export async function getNdiSignatureResultForSigner(requestId: string, user: SignerUser) {
+  const signatureRequest = await SignatureRequest.findOne({
+    where: {
+      id: requestId,
+      signerEmail: normalizeEmail(user.email),
+    },
+  });
+
+  if (!signatureRequest) {
+    throw new HttpError(404, "Signature request not found.");
+  }
+
+  if (!signatureRequest.ndiSignatureImage) {
+    return {
+      ready: false,
+      signatureRequest: signatureRequest.toPublicData(),
+    };
+  }
+
+  return {
+    ready: true,
+    signatureImage: signatureRequest.ndiSignatureImage,
+    signerHolderDid: signatureRequest.signerHolderDid,
+    signerFullName: signatureRequest.signerFullName,
+    signatureRequest: signatureRequest.toPublicData(),
+  };
+}
+
+export async function completeEncryptedSignature(input: CompleteEncryptedSignatureInput) {
+  const signatureRequest = await SignatureRequest.findOne({
+    where: {
+      id: input.requestId,
+      signerEmail: normalizeEmail(input.user.email),
+    },
+  });
+
+  if (!signatureRequest) {
+    throw new HttpError(404, "Signature request not found.");
+  }
+
+  if (signatureRequest.status !== "pending") {
+    throw new HttpError(409, "Only pending signature requests can be completed.");
+  }
+
+  if (!signatureRequest.ndiProofReceivedAt || !signatureRequest.signerHolderDid) {
+    throw new HttpError(409, "NDI e-signature proof has not been received yet.");
+  }
+
+  const document = await Document.findByPk(signatureRequest.documentId);
+
+  if (!document) {
+    throw new HttpError(404, "Document not found.");
+  }
+
+  const ciphertextHash = createHash("sha256").update(input.file.buffer).digest("hex");
+  await document.update({
+    pdfData: input.file.buffer,
+    fileSize: input.file.size,
+    sha256Hash: input.plaintextSha256Hash,
+    ciphertextSha256Hash: ciphertextHash,
+    encryptionAlgorithm: input.encryption.algorithm,
+    encryptionSalt: input.encryption.salt,
+    encryptionIv: input.encryption.iv,
+    mimeType: "application/octet-stream",
+    status: "completed",
+  });
+
+  await signatureRequest.update({
+    signerUserId: input.user.id,
+    status: "signed",
+    signedAt: new Date(),
+    ndiSignatureImage: null,
+  });
+
+  await signatureRequest.reload();
+  await document.reload();
+  await createAndAnchorVerificationEnvelope(document, signatureRequest);
 
   return signatureRequest.toPublicData(document);
 }

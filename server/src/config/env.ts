@@ -31,6 +31,12 @@ const EnvSchema = z.object({
   NDI_NATS_SERVER: z.string().default("wss://natsdemoclient.bhutanndi.com"),
   NDI_ESIGN_SCHEMA: z.string().default("https://dev-schema.ngotag.com/schemas/4a2554a5-e347-49e9-81b4-932d25c1aca3"),
   NDI_ESIGN_ATTRIBUTE: z.string().default("E-signature"),
+  NDI_FOUNDATIONAL_ID_SCHEMA: z.string().default("https://dev-schema.ngotag.com/schemas/c7952a0a-e9b5-4a4b-a714-1e5d0a1ae076"),
+  NDI_FULL_NAME_ATTRIBUTE: z.string().default("Full Name"),
+  SAYIG_ANCHOR_RPC_URL: z.string().optional(),
+  SAYIG_ANCHOR_PRIVATE_KEY: z.string().optional(),
+  SAYIG_ANCHOR_CONTRACT_ADDRESS: z.string().optional(),
+  SAYIG_ANCHOR_CHAIN_ID: z.coerce.number().optional(),
 });
 
 export type env = z.infer<typeof EnvSchema>;

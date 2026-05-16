@@ -15,6 +15,12 @@ const CreateDocumentSchema = z.object({
   y: z.coerce.number().min(0),
   width: z.coerce.number().positive(),
   height: z.coerce.number().positive(),
+  pageWidth: z.coerce.number().positive(),
+  pageHeight: z.coerce.number().positive(),
+  pageCount: z.coerce.number().int().min(1),
+  encryptionAlgorithm: z.string().min(1).max(64),
+  encryptionSalt: z.string().min(1).max(128),
+  encryptionIv: z.string().min(1).max(128),
 });
 
 const IdParamSchema = z.object({
@@ -48,6 +54,14 @@ export const createDocument: RequestHandler = async (request, response, next) =>
         y: body.y,
         width: body.width,
         height: body.height,
+        pageWidth: body.pageWidth,
+        pageHeight: body.pageHeight,
+      },
+      pageCount: body.pageCount,
+      encryption: {
+        algorithm: body.encryptionAlgorithm,
+        salt: body.encryptionSalt,
+        iv: body.encryptionIv,
       },
       file: request.file,
     });
@@ -94,8 +108,8 @@ export const getDocumentPdf: RequestHandler = async (request, response, next) =>
     const { document } = await getDocumentForUser(id, user);
 
     response
-      .type(document.mimeType)
-      .setHeader("Content-Disposition", `inline; filename="${document.originalFilename}"`)
+      .type("application/octet-stream")
+      .setHeader("Content-Disposition", `attachment; filename="${document.originalFilename}.encrypted"`)
       .send(document.pdfData);
   }
   catch (error) {

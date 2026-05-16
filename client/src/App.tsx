@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-do
 import { AnimatePresence, motion } from 'framer-motion'
 import { useForm, useWatch } from 'react-hook-form'
 import { Document, Page, pdfjs } from 'react-pdf'
+import { PDFDocument } from 'pdf-lib'
 import {
   Bell,
   ChevronLeft,
@@ -14,8 +15,11 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  UserCheck,
   ZoomIn,
   ZoomOut,
+  Check,
+  X,
 } from 'lucide-react'
 import 'react-pdf/dist/Page/TextLayer.css'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
@@ -61,6 +65,30 @@ type SignatureRequest = {
   document?: {
     title?: string
     originalFilename?: string
+    encryptionSalt?: string
+    encryptionIv?: string
+    encryptionAlgorithm?: string
+  }
+}
+
+type VerificationResult = {
+  verified: boolean
+  documentHash: string
+  verification?: {
+    envelopeHash?: string
+    signatureValid?: boolean
+    envelope?: {
+      signatureRequest?: {
+        signerFullName?: string
+        signerHolderDid?: string
+      }
+    }
+    anchor?: {
+      checked?: boolean
+      anchored?: boolean
+      chainId?: string | number
+      reason?: string
+    }
   }
 }
 
@@ -439,6 +467,7 @@ export function DashboardLayout({
               element={<CreateDocumentPage token={token} savedSignatureUrl={savedSignatureUrl} />}
             />
             <Route path="/requests" element={<SignatureRequestsPage token={token} />} />
+            <Route path="/verify" element={<VerifyDocumentPage />} />
             <Route
               path="/profile"
               element={<ProfilePage user={user} savedSignatureUrl={savedSignatureUrl} />}
@@ -510,7 +539,8 @@ export function Sidebar({
       <nav className="grid grid-cols-3 gap-2 md:mt-5 md:grid-cols-1" aria-label="Main navigation">
         <NavItem collapsed={collapsed} to="/create" icon={<DocumentGoldDotIcon />} label="Create document" />
         <NavItem collapsed={collapsed} to="/requests" icon={<ScaleEnvelopeIcon />} label="Signature requests" />
-        <NavItem collapsed={collapsed} to="/profile" icon={<DragonHeadOutlineIcon />} label="Profile" />
+        <NavItem collapsed={collapsed} to="/verify" icon={<DragonSealMark />} label="Verify document" />
+        <NavItem collapsed={collapsed} to="/profile" icon={<ProfileSealIcon />} label="Profile" />
       </nav>
 
       <motion.p
@@ -569,7 +599,6 @@ export function CreateDocumentPage({
   savedSignatureUrl: string
 }) {
   const overlayRef = useRef<HTMLDivElement | null>(null)
-  const holdTimerRef = useRef<number | null>(null)
   const [title, setTitle] = useState('')
   const [signerEmail, setSignerEmail] = useState('')
   const [pdfFile, setPdfFile] = useState<File | null>(null)
@@ -580,22 +609,16 @@ export function CreateDocumentPage({
   const [zoom, setZoom] = useState(1)
   const [placement, setPlacement] = useState<DOMRectShape | null>(null)
   const [isPlacementConfirmed, setIsPlacementConfirmed] = useState(false)
-  const [isHoldingSeal, setIsHoldingSeal] = useState(false)
   const [createStatus, setCreateStatus] = useState('')
   const [createError, setCreateError] = useState('')
   const [isSending, setIsSending] = useState(false)
+  const [createdSecret, setCreatedSecret] = useState('')
   const effectiveRenderWidth = Math.round(renderWidth * zoom)
   const renderScale = pageSize ? effectiveRenderWidth / pageSize.width : 1
   const hasDocumentDetails = Boolean(title.trim() && signerEmail.trim())
   const detailsComplete = hasDocumentDetails
   const pdfComplete = Boolean(pdfFile)
   const sealComplete = Boolean(placement && isPlacementConfirmed)
-
-  useEffect(() => {
-    return () => {
-      if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current)
-    }
-  }, [])
 
   function handlePdfChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null
@@ -608,6 +631,7 @@ export function CreateDocumentPage({
     setZoom(1)
     setCreateStatus('')
     setCreateError('')
+    setCreatedSecret('')
   }
 
   async function handlePageLoadSuccess(page: { getViewport: (args: { scale: number }) => { width: number; height: number } }) {
@@ -675,6 +699,10 @@ export function CreateDocumentPage({
       setCreateError('Choose a PDF before creating a request.')
       return
     }
+    if (!pageSize || pageCount < 1) {
+      setCreateError('Wait for the PDF page details to load before sending.')
+      return
+    }
     if (!pdfPlacement) {
       setCreateError('Place the signature marker on the PDF before sending.')
       return
@@ -687,8 +715,15 @@ export function CreateDocumentPage({
     setIsSending(true)
 
     try {
+      const documentSecret = generateDocumentSecret()
+      const plaintextBytes = new Uint8Array(await pdfFile.arrayBuffer())
+      const encrypted = await encryptBytes(plaintextBytes, documentSecret)
       const body = new FormData()
-      body.append('document', pdfFile)
+      body.append(
+        'document',
+        new Blob([encrypted.bytes], { type: 'application/octet-stream' }),
+        `${pdfFile.name}.encrypted`,
+      )
       body.append('title', title)
       body.append('signerEmail', signerEmail)
       body.append('pageNumber', String(pdfPlacement.pageNumber))
@@ -696,6 +731,13 @@ export function CreateDocumentPage({
       body.append('y', String(pdfPlacement.y))
       body.append('width', String(pdfPlacement.width))
       body.append('height', String(pdfPlacement.height))
+      body.append('pageWidth', String(roundPoint(pageSize.width)))
+      body.append('pageHeight', String(roundPoint(pageSize.height)))
+      body.append('pageCount', String(pageCount))
+      body.append('plaintextSha256Hash', await sha256Hex(plaintextBytes))
+      body.append('encryptionAlgorithm', encrypted.algorithm)
+      body.append('encryptionSalt', encrypted.salt)
+      body.append('encryptionIv', encrypted.iv)
 
       const result = await authRequest<{ signatureRequest: SignatureRequest }>(
         '/documents',
@@ -704,6 +746,7 @@ export function CreateDocumentPage({
       )
 
       setCreateStatus(`Signature request sent to ${result.signatureRequest.document?.title ?? signerEmail}.`)
+      setCreatedSecret(documentSecret)
       setTitle('')
       setSignerEmail('')
       setPdfFile(null)
@@ -717,23 +760,6 @@ export function CreateDocumentPage({
       setCreateError(error instanceof Error ? error.message : 'Something went wrong.')
     } finally {
       setIsSending(false)
-    }
-  }
-
-  function beginSealHold() {
-    if (isSending) return
-    setIsHoldingSeal(true)
-    holdTimerRef.current = window.setTimeout(() => {
-      setIsHoldingSeal(false)
-      void submitDocument()
-    }, 1000)
-  }
-
-  function cancelSealHold() {
-    setIsHoldingSeal(false)
-    if (holdTimerRef.current) {
-      window.clearTimeout(holdTimerRef.current)
-      holdTimerRef.current = null
     }
   }
 
@@ -813,23 +839,34 @@ export function CreateDocumentPage({
           </div>
           {createError && <StateMessage tone="error">{createError}</StateMessage>}
           {createStatus && <StateMessage tone="success">{createStatus}</StateMessage>}
+          {createdSecret && (
+            <div className="rounded-lg border border-brass bg-[#fff8df] p-4">
+              <p className="text-xs font-black uppercase text-sage">Document secret</p>
+              <code className="mt-2 block break-all rounded-md border border-borderGold bg-white p-3 text-xs font-bold text-emerald">
+                {createdSecret}
+              </code>
+              <p className="mt-3 text-sm leading-6 text-sage">
+                Save this secret and share it with the signer through a secure channel. Sayig cannot recover it.
+              </p>
+            </div>
+          )}
           <button
             className={[
               authCtaButtonClass,
-              isHoldingSeal ? 'seal-hold-active' : '',
+              isSending ? 'dragon-sending-active' : '',
             ].join(' ')}
             type="button"
             disabled={isSending}
-            onPointerDown={beginSealHold}
-            onPointerUp={cancelSealHold}
-            onPointerLeave={cancelSealHold}
-            onPointerCancel={cancelSealHold}
+            onClick={() => void submitDocument()}
           >
-            {isSending
-              ? 'Sending for sealing...'
-              : isHoldingSeal
-                ? 'Hold to confirm...'
-                : 'Send for dragon sealing'}
+            {isSending ? (
+              <>
+                <span className="dragon-scale-loader" aria-hidden="true" />
+                Sending for sealing...
+              </>
+            ) : (
+              'Send for dragon sealing'
+            )}
           </button>
         </section>
 
@@ -931,6 +968,8 @@ export function SignatureRequestsPage({ token }: { token: string }) {
   const [signingRequestId, setSigningRequestId] = useState('')
   const [signingStatus, setSigningStatus] = useState('')
   const [signingError, setSigningError] = useState('')
+  const [documentSecret, setDocumentSecret] = useState('')
+  const [decryptedPdfBytes, setDecryptedPdfBytes] = useState<Uint8Array | null>(null)
 
   const loadRequests = useCallback(async () => {
     setIsLoading(true)
@@ -955,25 +994,74 @@ export function SignatureRequestsPage({ token }: { token: string }) {
     }
   }, [pdfUrl])
 
+  const completeBrowserSideSigning = useCallback(async (signatureRequest: SignatureRequest, signatureImage: string) => {
+    try {
+      if (!decryptedPdfBytes) {
+        throw new Error('The decrypted PDF is no longer available. Review the document again.')
+      }
+
+      const signedPdfBytes = await stampSignatureOnPdf(
+        decryptedPdfBytes,
+        signatureImage,
+        signatureRequest.placement,
+      )
+      const plaintextSha256Hash = await sha256Hex(signedPdfBytes)
+      const encrypted = await encryptBytes(signedPdfBytes, documentSecret)
+      const body = new FormData()
+      body.append(
+        'document',
+        new Blob([encrypted.bytes], { type: 'application/octet-stream' }),
+        `${signatureRequest.document?.originalFilename ?? 'signed.pdf'}.encrypted`,
+      )
+      body.append('plaintextSha256Hash', plaintextSha256Hash)
+      body.append('encryptionAlgorithm', encrypted.algorithm)
+      body.append('encryptionSalt', encrypted.salt)
+      body.append('encryptionIv', encrypted.iv)
+
+      const data = await authRequest<{ signatureRequest: SignatureRequest }>(
+        `/signature-requests/${signatureRequest.id}/complete`,
+        token,
+        { method: 'POST', body },
+      )
+
+      setSelectedRequest(data.signatureRequest)
+      setSigningRequestId('')
+      setSigningStatus('Document sealed by the dragon')
+      setSigningError('')
+      window.setTimeout(() => setIsNdiModalOpen(false), 900)
+      await loadRequests()
+
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl)
+      setPdfUrl(URL.createObjectURL(new Blob([signedPdfBytes], { type: 'application/pdf' })))
+      setDecryptedPdfBytes(signedPdfBytes)
+    } catch (completeError) {
+      setSigningRequestId('')
+      setSigningStatus('')
+      const message = completeError instanceof Error ? completeError.message : 'Something went wrong.'
+      setSigningError(message)
+      setError(message)
+    }
+  }, [decryptedPdfBytes, documentSecret, loadRequests, pdfUrl, token])
+
   useEffect(() => {
     if (!signingRequestId) return undefined
 
     const interval = window.setInterval(async () => {
       try {
-        const data = await authRequest<{ signatureRequest: SignatureRequest }>(
-          `/signature-requests/${signingRequestId}`,
+        const data = await authRequest<{
+          signatureRequest: SignatureRequest
+          ready?: boolean
+          signatureImage?: string
+        }>(
+          `/signature-requests/${signingRequestId}/sign/ndi-result`,
           token,
         )
         setSelectedRequest(data.signatureRequest)
 
-        if (data.signatureRequest.status === 'signed') {
+        if (data.ready && data.signatureImage) {
           window.clearInterval(interval)
-          setSigningRequestId('')
-          setSigningStatus('Document sealed by the dragon')
-          setSigningError('')
-          await loadRequests()
-          if (pdfUrl) URL.revokeObjectURL(pdfUrl)
-          setPdfUrl('')
+          setSigningStatus('NDI signature received. Finalizing encrypted PDF...')
+          await completeBrowserSideSigning(data.signatureRequest, data.signatureImage)
         }
       } catch (pollError) {
         window.clearInterval(interval)
@@ -984,12 +1072,16 @@ export function SignatureRequestsPage({ token }: { token: string }) {
     }, 5000)
 
     return () => window.clearInterval(interval)
-  }, [loadRequests, pdfUrl, signingRequestId, token])
+  }, [completeBrowserSideSigning, signingRequestId, token])
 
   async function openDocument(signatureRequest: SignatureRequest) {
     setError('')
 
     try {
+      if (!documentSecret.trim()) {
+        throw new Error('Enter the document secret to decrypt this PDF.')
+      }
+
       const response = await fetch(`${API_BASE_URL}/documents/${signatureRequest.documentId}/pdf`, {
         headers: { authorization: `Bearer ${token}` },
       })
@@ -999,9 +1091,11 @@ export function SignatureRequestsPage({ token }: { token: string }) {
         throw new Error(message || 'Could not load the PDF.')
       }
 
-      const blob = await response.blob()
+      const encryptedBytes = new Uint8Array(await response.arrayBuffer())
+      const plaintextBytes = await decryptBytes(encryptedBytes, documentSecret, signatureRequest.document)
       if (pdfUrl) URL.revokeObjectURL(pdfUrl)
-      setPdfUrl(URL.createObjectURL(blob))
+      setPdfUrl(URL.createObjectURL(new Blob([plaintextBytes], { type: 'application/pdf' })))
+      setDecryptedPdfBytes(plaintextBytes)
       setSelectedRequest(signatureRequest)
       setSigningStatus('')
     } catch (openError) {
@@ -1015,6 +1109,10 @@ export function SignatureRequestsPage({ token }: { token: string }) {
     setSigningError('')
 
     try {
+      if (!decryptedPdfBytes || selectedRequest?.id !== signatureRequest.id) {
+        throw new Error('Review and decrypt the document before signing.')
+      }
+
       const data = await authRequest<{
         signatureRequest: SignatureRequest
         qrSvg: string
@@ -1040,6 +1138,7 @@ export function SignatureRequestsPage({ token }: { token: string }) {
       await loadRequests()
       if (selectedRequest?.id === signatureRequest.id) {
         setSelectedRequest(null)
+        setDecryptedPdfBytes(null)
         if (pdfUrl) URL.revokeObjectURL(pdfUrl)
         setPdfUrl('')
       }
@@ -1066,6 +1165,16 @@ export function SignatureRequestsPage({ token }: { token: string }) {
               Refresh
             </button>
           </div>
+
+          <FieldLabel text="Document secret">
+            <input
+              className={inputClass}
+              value={documentSecret}
+              onChange={(event) => setDocumentSecret(event.target.value)}
+              placeholder="sayig-v1_..."
+              autoComplete="off"
+            />
+          </FieldLabel>
 
           {error && <StateMessage tone="error">{error}</StateMessage>}
           {isLoading && <p className="text-sm text-sage">Loading requests...</p>}
@@ -1167,6 +1276,125 @@ export function SignatureRequestsPage({ token }: { token: string }) {
   )
 }
 
+export function VerifyDocumentPage() {
+  const [file, setFile] = useState<File | null>(null)
+  const [result, setResult] = useState<VerificationResult | null>(null)
+  const [error, setError] = useState('')
+  const [isVerifying, setIsVerifying] = useState(false)
+
+  async function submitVerification(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setResult(null)
+
+    if (!file) {
+      setError('Choose a PDF to verify.')
+      return
+    }
+
+    setIsVerifying(true)
+
+    try {
+      const body = new FormData()
+      body.append('document', file)
+      setResult(await request<VerificationResult>('/verify', {
+        method: 'POST',
+        body,
+      }))
+    } catch (verifyError) {
+      setError(verifyError instanceof Error ? verifyError.message : 'Something went wrong.')
+    } finally {
+      setIsVerifying(false)
+    }
+  }
+
+  return (
+    <div className="mt-6 grid gap-6">
+      <HeroPanel
+        logoState={result?.verified ? 'success' : error ? 'error' : undefined}
+        eyebrow="Verification"
+        title="Verify a Sayig document"
+        copy="Upload a signed PDF to check its hash, certificate, and blockchain anchor."
+      />
+
+      <section className={panelClass}>
+        <form className="grid gap-4" onSubmit={submitVerification}>
+          <FieldLabel text="PDF document">
+            <div className="rounded-lg border border-dashed border-brass bg-[#fbf8ee] p-4">
+              <input
+                className="text-sm font-semibold text-sage file:mr-4 file:min-h-12 file:rounded-md file:border file:border-borderGold file:bg-white file:px-4 file:font-bold file:text-ink"
+                type="file"
+                accept="application/pdf"
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              />
+              <p className="mt-3 text-sm font-semibold text-sage">
+                {file ? file.name : 'Choose a signed PDF'}
+              </p>
+            </div>
+          </FieldLabel>
+
+          {error && <StateMessage tone="error">{error}</StateMessage>}
+
+          <button className={authCtaButtonClass} type="submit" disabled={isVerifying}>
+            {isVerifying ? 'Verifying...' : 'Verify document'}
+          </button>
+        </form>
+
+        {result && (
+          <section className="mt-6 rounded-lg border border-borderGold bg-white p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <PanelHeading
+                eyebrow="Result"
+                title={result.verified ? 'Verified Sayig document' : 'No matching record'}
+              />
+              <StatusPill active={result.verified}>{result.verified ? 'Valid' : 'Unknown'}</StatusPill>
+            </div>
+
+            {result.verified ? (
+              <div className="mt-5 rounded-lg border border-brass bg-[#fff8df] p-5">
+                <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
+                  <div className="verified-check-seal grid h-24 w-24 shrink-0 place-items-center rounded-full border-2 border-gold bg-white text-emerald">
+                    <Check size={42} strokeWidth={3} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-black uppercase text-gold">Dragon-sealed verification</p>
+                    <h3 className="mt-2 text-2xl font-bold text-emerald">Valid Sayig document</h3>
+                    <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+                      <VerificationItem
+                        label="Sayig signature"
+                        value={result.verification?.signatureValid ? 'Valid' : 'Missing or invalid'}
+                      />
+                      <VerificationItem
+                        label="Signer name"
+                        value={result.verification?.envelope?.signatureRequest?.signerFullName ?? 'Not recorded'}
+                      />
+                    </dl>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-5 rounded-lg border border-crimson bg-[#fbefec] p-5">
+                <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
+                  <div className="invalid-check-seal grid h-24 w-24 shrink-0 place-items-center rounded-full border-2 border-crimson bg-white text-crimson">
+                    <X size={42} strokeWidth={3} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-black uppercase text-emerald">Dragon seal not found</p>
+                    <h3 className="mt-2 text-2xl font-bold text-crimson">Unverified Sayig document</h3>
+                    <p className="mt-4 max-w-xl text-sm leading-6 text-sage">
+                      This PDF does not match a Sayig verification record. Confirm that the file is the final sealed PDF and try again.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+      </section>
+    </div>
+  )
+}
+
 export function ProfilePage({ user, savedSignatureUrl }: { user: User; savedSignatureUrl: string }) {
   const displayName = getDisplayName(user.email)
   const role = user.role ?? 'Citizen'
@@ -1255,6 +1483,136 @@ function createRegistrationBody(values: AuthFormValues) {
 
 function roundPoint(value: number) {
   return Math.round(value * 100) / 100
+}
+
+function bytesToBase64Url(bytes: Uint8Array) {
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/u, '')
+}
+
+function base64UrlToBytes(value: string) {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=')
+  return Uint8Array.from(atob(padded), (char) => char.charCodeAt(0))
+}
+
+function toArrayBuffer(bytes: Uint8Array) {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+}
+
+function generateDocumentSecret() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  return `sayig-v1_${bytesToBase64Url(bytes)}`
+}
+
+function parseDocumentSecret(secret: string) {
+  const trimmed = secret.trim()
+  if (!trimmed.startsWith('sayig-v1_')) {
+    throw new Error('Enter a valid Sayig document secret.')
+  }
+
+  const bytes = base64UrlToBytes(trimmed.slice('sayig-v1_'.length))
+  if (bytes.length !== 32) {
+    throw new Error('Enter a valid Sayig document secret.')
+  }
+
+  return bytes
+}
+
+async function deriveDocumentKey(secret: string, salt: Uint8Array) {
+  const keyMaterial = await crypto.subtle.importKey('raw', toArrayBuffer(parseDocumentSecret(secret)), 'HKDF', false, [
+    'deriveKey',
+  ])
+
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: toArrayBuffer(salt),
+      info: new TextEncoder().encode('sayig document encryption v1'),
+    },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  )
+}
+
+async function encryptBytes(bytes: Uint8Array, secret: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(32))
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const key = await deriveDocumentKey(secret, salt)
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: toArrayBuffer(iv) }, key, toArrayBuffer(bytes))
+
+  return {
+    bytes: new Uint8Array(ciphertext),
+    algorithm: 'AES-256-GCM-HKDF-SHA256',
+    salt: bytesToBase64Url(salt),
+    iv: bytesToBase64Url(iv),
+  }
+}
+
+async function decryptBytes(bytes: Uint8Array, secret: string, metadata?: SignatureRequest['document']) {
+  if (!metadata?.encryptionSalt || !metadata.encryptionIv) {
+    throw new Error('This document is missing encryption metadata.')
+  }
+
+  const key = await deriveDocumentKey(secret, base64UrlToBytes(metadata.encryptionSalt))
+  const plaintext = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: toArrayBuffer(base64UrlToBytes(metadata.encryptionIv)) },
+    key,
+    toArrayBuffer(bytes),
+  )
+
+  return new Uint8Array(plaintext)
+}
+
+async function sha256Hex(bytes: Uint8Array) {
+  const digest = await crypto.subtle.digest('SHA-256', toArrayBuffer(bytes))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function dataUrlToBytes(value: string) {
+  const match = /^data:([^;]+);base64,(.+)$/iu.exec(value.trim())
+  const base64 = match ? match[2] : value.trim()
+  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+}
+
+async function embedSignatureImage(pdf: PDFDocument, signatureValue: string) {
+  const bytes = dataUrlToBytes(signatureValue)
+
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return pdf.embedJpg(bytes)
+  }
+
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return pdf.embedPng(bytes)
+  }
+
+  try {
+    return await pdf.embedPng(bytes)
+  } catch {
+    return pdf.embedJpg(bytes)
+  }
+}
+
+async function stampSignatureOnPdf(pdfBytes: Uint8Array, signatureValue: string, placement: SignaturePlacement) {
+  const pdf = await PDFDocument.load(pdfBytes)
+  const page = pdf.getPage(placement.pageNumber - 1)
+  const signatureImage = await embedSignatureImage(pdf, signatureValue)
+
+  page.drawImage(signatureImage, {
+    x: placement.x,
+    y: placement.y,
+    width: placement.width,
+    height: placement.height,
+  })
+
+  return new Uint8Array(await pdf.save())
 }
 
 function getDisplayName(email: string) {
@@ -1526,6 +1884,15 @@ function ProfileField({ label, value }: { label: string; value?: string }) {
   )
 }
 
+function VerificationItem({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs font-black uppercase text-sage">{label}</dt>
+      <dd className="mt-1 break-words font-mono text-sm leading-6 text-ink">{value}</dd>
+    </div>
+  )
+}
+
 function StepScale({ complete }: { complete: boolean }) {
   return (
     <span
@@ -1580,6 +1947,19 @@ function DragonHeadOutlineIcon({ compact = false }: { compact?: boolean }) {
       <span className="absolute left-1.5 top-1 h-2 w-2 rotate-45 border-l-2 border-t-2 border-gold" aria-hidden="true" />
     </span>
   )
+}
+
+function ProfileSealIcon() {
+  return (
+    <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full border border-borderGold bg-[#fff8df] text-gold">
+      <UserCheck size={16} strokeWidth={2.4} aria-hidden="true" />
+      <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-white bg-emerald" aria-hidden="true" />
+    </span>
+  )
+}
+
+function DragonSealMark() {
+  return <DragonLogo size="compact" />
 }
 
 const inputClass =

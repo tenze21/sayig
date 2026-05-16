@@ -16,10 +16,14 @@ const upload = multer({
     files: 1,
   },
   fileFilter: (_request, file, callback) => {
-    const isPdf = file.mimetype === "application/pdf" || file.originalname.toLowerCase().endsWith(".pdf");
+    const isAccepted =
+      file.mimetype === "application/pdf" ||
+      file.mimetype === "application/octet-stream" ||
+      file.originalname.toLowerCase().endsWith(".pdf") ||
+      file.originalname.toLowerCase().endsWith(".encrypted");
 
-    if (!isPdf) {
-      callback(new HttpError(400, "Document must be a PDF file."));
+    if (!isAccepted) {
+      callback(new HttpError(400, "Document must be an encrypted PDF payload."));
       return;
     }
 

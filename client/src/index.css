@@ -262,6 +262,34 @@ a:active::after {
   z-index: 1;
 }
 
+.dragon-sending-active {
+  overflow: hidden;
+}
+
+.dragon-sending-active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle at 50% 100%, rgba(212, 175, 55, 0.26) 0 7px, transparent 7.5px);
+  background-size: 20px 14px;
+  animation: dragon-scale-weave 700ms linear infinite;
+}
+
+.dragon-sending-active > * {
+  position: relative;
+  z-index: 1;
+}
+
+.dragon-scale-loader {
+  display: inline-block;
+  width: 18px;
+  height: 12px;
+  border: 2px solid #d4af37;
+  border-top: 0;
+  border-radius: 0 0 999px 999px;
+  animation: dragon-loader-pulse 700ms ease-in-out infinite;
+}
+
 .gold-wallet-pulse {
   animation: gold-wallet-pulse 900ms ease-in-out infinite;
 }
@@ -269,6 +297,16 @@ a:active::after {
 .dragon-success-spread {
   animation: dragon-success-spread 400ms ease-out 1;
   transform-origin: center;
+}
+
+.verified-check-seal {
+  animation: verified-check-seal 420ms ease-out 1;
+  box-shadow: 0 0 0 6px rgba(212, 175, 55, 0.16);
+}
+
+.invalid-check-seal {
+  animation: invalid-check-seal 360ms ease-out 1;
+  box-shadow: 0 0 0 6px rgba(139, 44, 45, 0.12);
 }
 
 @keyframes dragon-eye-glow {
@@ -392,6 +430,18 @@ a:active::after {
   }
 }
 
+@keyframes dragon-loader-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateY(0) scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.05);
+  }
+}
+
 @keyframes gold-wallet-pulse {
   0%,
   100% {
@@ -418,5 +468,41 @@ a:active::after {
   100% {
     transform: scaleX(1) translateY(0);
     opacity: 1;
+  }
+}
+
+@keyframes verified-check-seal {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) rotate(-8deg);
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08) rotate(0deg);
+    box-shadow: 0 0 0 10px rgba(212, 175, 55, 0.22);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+    box-shadow: 0 0 0 6px rgba(212, 175, 55, 0.16);
+  }
+}
+
+@keyframes invalid-check-seal {
+  0% {
+    opacity: 0;
+    transform: scale(0.76);
+    filter: saturate(0.4);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.05);
+    filter: saturate(0.65);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: saturate(0.55);
   }
 }
