@@ -356,8 +356,7 @@ function getEnvelopeSignedAt(document: Document): string | null {
   return typeof signedAt === "string" ? signedAt : null;
 }
 
-export async function verifyUploadedDocument(file: Express.Multer.File) {
-  const documentHash = sha256Hex(file.buffer);
+export async function verifyDocumentHash(documentHash: string) {
   const document = await Document.findOne({
     where: {
       sha256Hash: documentHash,
@@ -387,4 +386,8 @@ export async function verifyUploadedDocument(file: Express.Multer.File) {
       anchor: await readAnchor(document),
     },
   };
+}
+
+export async function verifyUploadedDocument(file: Express.Multer.File) {
+  return verifyDocumentHash(sha256Hex(file.buffer));
 }

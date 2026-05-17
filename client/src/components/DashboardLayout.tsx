@@ -4,8 +4,6 @@ import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Bell, LogOut } from 'lucide-react'
 import { useAuth } from '../store/useAuth'
-import type { User } from '../types'
-import { getDisplayName } from '../utils/format'
 import { CreateDocumentPage, CreatedDocumentsPage, ProfilePage, SignatureRequestsPage, VerifyDocumentPage } from '../pages'
 import {
   DocumentGoldDotIcon,
@@ -74,7 +72,6 @@ export function DashboardLayout() {
         ].join(' ')}
       >
         <Sidebar
-          user={user}
           collapsed={isEffectiveSidebarCollapsed}
           onHoverChange={setIsTabletHoveringSidebar}
         />
@@ -99,11 +96,9 @@ export function DashboardLayout() {
 }
 
 export function Sidebar({
-  user,
   collapsed,
   onHoverChange,
 }: {
-  user: User
   collapsed: boolean
   onHoverChange: (hovering: boolean) => void
 }) {

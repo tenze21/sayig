@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { request } from '../services/api'
 import type { VerificationResult } from '../types'
+import { sha256Hex } from '../utils/documentCrypto'
 import { formatVerificationTimestamp } from '../utils/format'
 import {
   authCtaButtonClass,
@@ -36,11 +37,11 @@ export function VerifyDocumentPage({ embedded = false }: { embedded?: boolean })
     setIsVerifying(true)
 
     try {
-      const body = new FormData()
-      body.append('document', file)
+      const documentHash = await sha256Hex(new Uint8Array(await file.arrayBuffer()))
       setResult(await request<VerificationResult>('/verify', {
         method: 'POST',
-        body,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ documentHash }),
       }))
     } catch (verifyError) {
       setError(verifyError instanceof Error ? verifyError.message : 'Something went wrong.')
@@ -59,7 +60,7 @@ export function VerifyDocumentPage({ embedded = false }: { embedded?: boolean })
             <p className="text-xs font-black uppercase text-gold">Public verification</p>
             <h2 className="mt-2 text-3xl font-bold leading-tight text-ink md:text-4xl">Verify a Sayig document</h2>
             <p className="mt-3 max-w-2xl text-base leading-7 text-sage">
-              Upload a signed PDF to check its hash, certificate, and blockchain anchor.
+              Select a signed PDF to hash it in your browser and check its certificate and blockchain anchor.
             </p>
           </div>
           <DragonLogo size="large" state={result?.verified ? 'success' : error ? 'error' : undefined} />
@@ -69,7 +70,7 @@ export function VerifyDocumentPage({ embedded = false }: { embedded?: boolean })
           logoState={result?.verified ? 'success' : error ? 'error' : undefined}
           eyebrow="Verification"
           title="Verify a Sayig document"
-          copy="Upload a signed PDF to check its hash, certificate, and blockchain anchor."
+          copy="Select a signed PDF to hash it in your browser and check its certificate and blockchain anchor."
         />
       )}
 
@@ -85,6 +86,9 @@ export function VerifyDocumentPage({ embedded = false }: { embedded?: boolean })
               />
               <p className="mt-3 text-sm font-semibold text-sage">
                 {file ? file.name : 'Choose a signed PDF'}
+              </p>
+              <p className="mt-2 text-xs font-semibold text-sage">
+                The document doesn't leave your device - only its hash is used for verification. Make sure to select the final sealed PDF you received after signing, not the original unsigned file.
               </p>
             </div>
           </FieldLabel>
@@ -154,5 +158,4 @@ export function VerifyDocumentPage({ embedded = false }: { embedded?: boolean })
     </div>
   )
 }
-
 
