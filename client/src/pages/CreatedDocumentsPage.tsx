@@ -15,6 +15,7 @@ import {
   ProfileField,
   RequestStatusDragon,
   RequestStatusPill,
+  secondaryButtonClass,
   smallButtonClass,
   StateMessage,
 } from '../components/ui'
@@ -131,11 +132,11 @@ export function CreatedDocumentsPage({ token }: { token: string }) {
         copy="Track signature status and decrypt your stored signed documents with the document secret."
       />
 
-      <div className="grid items-start gap-6 md:grid-cols-[340px_minmax(0,1fr)] lg:grid-cols-[420px_minmax(0,1fr)]">
+      <div className="grid min-w-0 items-start gap-6 md:grid-cols-[340px_minmax(0,1fr)] lg:grid-cols-[420px_minmax(0,1fr)]">
         <section className={panelClass}>
-          <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="mb-4 flex min-w-0 items-start justify-between gap-3">
             <PanelHeading eyebrow="Outbox" title={`${documents.length} document${documents.length === 1 ? '' : 's'}`} />
-            <button type="button" className={smallButtonClass + ' w-auto'} onClick={loadDocuments}>
+            <button type="button" className={smallButtonClass + ' w-auto shrink-0'} onClick={loadDocuments}>
               <RefreshCw size={16} aria-hidden="true" />
               Refresh
             </button>
@@ -167,17 +168,19 @@ export function CreatedDocumentsPage({ token }: { token: string }) {
               <button
                 type="button"
                 className={[
-                  'grid gap-3 rounded-lg border bg-white p-4 text-left transition duration-200 hover:border-gold',
+                  'grid w-full min-w-0 gap-3 overflow-hidden rounded-lg border bg-white p-4 text-left transition duration-200 hover:border-gold',
                   selectedDocument?.id === document.id ? 'border-gold' : 'border-borderGold',
                 ].join(' ')}
                 key={document.id}
                 onClick={() => selectDocument(document)}
               >
-                <div className="flex items-start gap-3">
-                  <RequestStatusDragon status={document.status} />
+                <div className="flex min-w-0 items-start gap-3">
+                  <RequestStatusDragon status={document.status} variant="document" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="truncate font-bold text-emerald">{document.title ?? 'Untitled document'}</h3>
+                      <h3 className="min-w-0 flex-1 truncate font-bold text-emerald">
+                        {document.title ?? 'Untitled document'}
+                      </h3>
                       <RequestStatusPill status={document.status} />
                     </div>
                     <p className="mt-1 truncate text-sm leading-6 text-sage">{document.originalFilename}</p>
@@ -192,7 +195,7 @@ export function CreatedDocumentsPage({ token }: { token: string }) {
         </section>
 
         <section className={panelClass}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
             <PanelHeading
               eyebrow="Preview"
               title={selectedDocument ? selectedDocument.title ?? 'Selected document' : 'Select a document'}
@@ -201,15 +204,15 @@ export function CreatedDocumentsPage({ token }: { token: string }) {
           </div>
 
           {selectedDocument && (
-            <div className="mt-4 grid gap-3 rounded-lg border border-brass bg-[#fff8df] p-4">
-              <div className="grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid min-w-0 gap-3 rounded-lg border border-brass bg-[#fff8df] p-4">
+              <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                 <ProfileField label="File" value={selectedDocument.originalFilename} />
                 <ProfileField label="Pages" value={String(selectedDocument.pageCount ?? 'Unknown')} />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                 {selectedRequests && selectedRequests.length > 0 ? (
                   selectedRequests.map((request) => (
-                    <div key={request.id} className="rounded-md border border-borderGold bg-white p-3">
+                    <div key={request.id} className="min-w-0 rounded-md border border-borderGold bg-white p-3">
                       <p className="text-xs font-black uppercase text-sage">Signer</p>
                       <p className="mt-1 break-words text-sm font-bold text-ink">
                         {request.signerFullName ?? request.signerEmail ?? 'Pending signer'}
@@ -249,7 +252,7 @@ export function CreatedDocumentsPage({ token }: { token: string }) {
           <div className="mt-4 flex flex-wrap gap-3">
             <button
               type="button"
-              className="inline-flex min-h-12 items-center justify-center rounded-md border border-borderGold bg-transparent px-4 text-sm font-bold text-emerald hover:border-gold disabled:cursor-not-allowed disabled:opacity-60"
+              className={secondaryButtonClass}
               onClick={() => void previewSelectedDocument()}
               disabled={!selectedDocument}
             >

@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { AlertTriangle } from 'lucide-react'
 import { DragonLogo, DragonSilhouette, secondaryButtonClass } from './ui'
 
 export function NDIModal({
@@ -18,7 +19,7 @@ export function NDIModal({
   deepLinkURL?: string
   onDone: () => void
 }) {
-  const isSuccess = status === 'Document sealed by the dragon'
+  const isSuccess = status === 'Document signed successfully'
 
   return (
     <AnimatePresence>
@@ -35,7 +36,7 @@ export function NDIModal({
               <div>
                 <p className="text-xs font-black uppercase text-gold">NDI wallet</p>
                 <h2 className="mt-1 text-2xl font-bold text-ink">
-                  {isSuccess ? 'Document sealed by the dragon' : 'Scan to sign'}
+                  {isSuccess ? 'Document signed successfully' : 'Scan to sign'}
                 </h2>
               </div>
               <button
@@ -53,7 +54,7 @@ export function NDIModal({
               </div>
               {proof?.qrSvg ? (
                 <div
-                  className="ndi-qr-frame relative z-10 grid aspect-square w-full max-w-[280px] place-items-center overflow-hidden rounded-lg border border-borderGold bg-white p-3"
+                  className="ndi-qr-frame relative z-10 grid aspect-square w-full max-w-[320px] place-items-center overflow-hidden rounded-lg border border-borderGold bg-white"
                   dangerouslySetInnerHTML={{ __html: proof.qrSvg }}
                 />
               ) : (
@@ -75,18 +76,17 @@ export function NDIModal({
                 <div className="dragon-success-spread mx-auto grid h-20 w-20 place-items-center rounded-full border-2 border-gold bg-white shadow-[0_0_0_6px_rgba(212,175,55,0.14)]">
                   <DragonLogo size="large" state="success" />
                 </div>
-                <p className="font-bold text-emerald">Document sealed by the dragon</p>
+                <p className="font-bold text-emerald">Document signed successfully</p>
               </div>
             )}
 
             {error && (
               <div className="rounded-lg border border-crimson bg-[#fbefec] p-4">
-                <div className="opacity-60 saturate-[0.3]">
-                  <DragonSilhouette />
+                <div className="mx-auto grid h-16 w-16 place-items-center rounded-full border-2 border-crimson bg-white text-crimson shadow-[0_0_0_5px_rgba(139,44,45,0.08)] sm:mx-0">
+                  <AlertTriangle size={28} strokeWidth={2.6} aria-hidden="true" />
                 </div>
-                <p className="mt-3 font-dzongkha text-sm font-bold text-emerald">དལ་བུར་བྱོས།</p>
                 <p className="mt-1 text-sm font-bold text-crimson">
-                  Move carefully. The dragon seal could not be completed.
+                  Move carefully. The Sayig signature could not be completed.
                 </p>
                 <p className="mt-2 text-sm leading-6 text-sage">{error}</p>
               </div>

@@ -82,13 +82,13 @@ export function AuthPage() {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="auth-sanctuary relative grid min-h-[42svh] place-items-center overflow-hidden bg-emerald px-6 py-12 text-center md:min-h-svh md:px-12"
+        className="auth-sanctuary relative grid min-h-[42svh] place-items-center overflow-hidden bg-emerald px-6 pb-12 pt-20 text-center md:min-h-svh md:px-12 md:py-12"
       >
         <Link
-          className="absolute left-5 top-5 z-20 rounded-md border border-brass px-3 py-2 text-sm font-bold text-[#fff8df] hover:border-gold hover:text-gold"
+          className="sayig-dark-ghost-button !absolute left-6 top-6 z-20 inline-flex min-h-10 items-center rounded-md border border-brass px-3 py-2 text-sm font-bold text-[#fff8df] transition duration-200 hover:-translate-y-0.5 hover:border-gold hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/70 md:left-8 md:top-8"
           to="/"
         >
-          Back
+          <span>Back</span>
         </Link>
         <div className="relative z-10 grid max-w-2xl justify-items-center">
           <DragonLogo size="full" state={error ? 'error' : status ? 'success' : undefined} />

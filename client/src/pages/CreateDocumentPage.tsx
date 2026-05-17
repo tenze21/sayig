@@ -289,13 +289,13 @@ export function CreateDocumentPage({ token }: { token: string }) {
         </h1>
         <div className="mt-3 h-1 w-3 rounded-full bg-gold" aria-hidden="true" />
         <p className="mt-4 max-w-2xl text-base leading-7 text-sage md:text-lg">
-          Dragon-sealed documents are legally binding in Bhutan
+          Sayig-signed documents are legally binding in Bhutan
         </p>
       </section>
 
-      <div className="grid items-stretch gap-5 md:grid-cols-[420px_minmax(0,1fr)] lg:grid-cols-[460px_minmax(0,1fr)] xl:grid-cols-[500px_minmax(0,1fr)]">
-        <section className="grid h-full gap-4 rounded-lg border border-borderGold border-t-4 border-t-emerald bg-[#fffdf7] p-5 md:sticky md:top-24 md:min-h-[760px] md:p-6">
-          <div className="flex items-center justify-between gap-3">
+      <div className="grid min-w-0 items-stretch gap-5 md:grid-cols-[420px_minmax(0,1fr)] lg:grid-cols-[460px_minmax(0,1fr)] xl:grid-cols-[500px_minmax(0,1fr)]">
+        <section className="grid min-w-0 h-full gap-4 rounded-lg border border-borderGold border-t-4 border-t-emerald bg-[#fffdf7] p-5 md:sticky md:top-24 md:min-h-[760px] md:p-6">
+          <div className="flex min-w-0 items-center justify-between gap-3">
             <PanelHeading eyebrow="Step 1" title="Document details" />
             <div className="flex items-center gap-1.5" aria-label="Completion steps">
               <StepScale complete={detailsComplete} />
@@ -330,7 +330,7 @@ export function CreateDocumentPage({ token }: { token: string }) {
                 accept="application/pdf"
                 onChange={handlePdfChange}
               />
-              <p className="mt-3 text-sm font-semibold text-sage">
+              <p className="mt-3 max-w-full truncate text-sm font-semibold text-sage">
                 {pdfFile ? pdfFile.name : 'Choose the PDF that needs a signature'}
               </p>
               {pdfFile && (

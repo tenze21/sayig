@@ -6,16 +6,18 @@ import type { SignatureRequest } from '../types'
 import { decryptBytes, encryptBytes, sha256Hex, stampSignatureOnPdf } from '../utils/documentCrypto'
 import { formatRequestTime } from '../utils/format'
 import { NDIModal } from '../components/NDIModal'
+import ndiSLogo from '../assets/ndiS-500x330.jpg'
 import {
-  DragonHeadOutlineIcon,
   EmptyPreview,
   FieldLabel,
+  authCtaButtonClass,
   HeroPanel,
   inputClass,
   panelClass,
   PanelHeading,
   RequestStatusDragon,
   RequestStatusPill,
+  secondaryButtonClass,
   smallButtonClass,
   StateMessage,
 } from '../components/ui'
@@ -89,7 +91,7 @@ export function SignatureRequestsPage({ token }: { token: string }) {
 
       setSelectedRequest(data.signatureRequest)
       setSigningRequestId('')
-      setSigningStatus('Document sealed by the dragon')
+      setSigningStatus('Document signed successfully')
       setSigningError('')
       window.setTimeout(() => setIsNdiModalOpen(false), 900)
       await loadRequests()
@@ -219,11 +221,11 @@ export function SignatureRequestsPage({ token }: { token: string }) {
         copy="Review requests sent to your email. The signing action will appear here in the next step."
       />
 
-      <div className="grid items-start gap-6 md:grid-cols-[340px_minmax(0,1fr)] lg:grid-cols-[420px_minmax(0,1fr)]">
-        <section className={panelClass}>
-          <div className="mb-4 flex items-start justify-between gap-3">
+      <div className="grid min-w-0 items-start gap-6 md:grid-cols-[340px_minmax(0,1fr)] lg:grid-cols-[420px_minmax(0,1fr)]">
+        <section className={`${panelClass} min-w-0`}>
+          <div className="mb-4 flex min-w-0 items-start justify-between gap-3">
             <PanelHeading eyebrow="Inbox" title={`${requests.length} request${requests.length === 1 ? '' : 's'}`} />
-          <button type="button" className={smallButtonClass + ' w-auto'} onClick={loadRequests}>
+          <button type="button" className={smallButtonClass + ' w-auto shrink-0'} onClick={loadRequests}>
               <RefreshCw size={16} aria-hidden="true" />
               Refresh
             </button>
@@ -231,7 +233,7 @@ export function SignatureRequestsPage({ token }: { token: string }) {
 
           <FieldLabel text="Document secret">
             <input
-              className={inputClass}
+              className={`${inputClass} min-w-0`}
               value={documentSecret}
               onChange={(event) => setDocumentSecret(event.target.value)}
               placeholder="sayig-v1_..."
@@ -255,17 +257,17 @@ export function SignatureRequestsPage({ token }: { token: string }) {
               <button
                 type="button"
                 className={[
-                  'grid gap-3 rounded-lg border bg-white p-4 text-left transition duration-200 hover:border-gold',
+                  'grid w-full min-w-0 gap-3 overflow-hidden rounded-lg border bg-white p-4 text-left transition duration-200 hover:border-gold',
                   selectedRequest?.id === signatureRequest.id ? 'border-gold' : 'border-borderGold',
                 ].join(' ')}
                 key={signatureRequest.id}
                 onClick={() => setSelectedRequest(signatureRequest)}
               >
-                <div className="flex items-start gap-3">
-                  <RequestStatusDragon status={signatureRequest.status} />
+                <div className="flex min-w-0 items-start gap-3">
+                  <RequestStatusDragon status={signatureRequest.status} variant="request" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="truncate font-bold text-emerald">
+                      <h3 className="min-w-0 flex-1 truncate font-bold text-emerald">
                         {signatureRequest.document?.title ?? 'Untitled document'}
                       </h3>
                       <RequestStatusPill status={signatureRequest.status} />
@@ -283,7 +285,7 @@ export function SignatureRequestsPage({ token }: { token: string }) {
           </div>
         </section>
 
-        <section className={panelClass}>
+        <section className={`${panelClass} min-w-0`}>
           <PanelHeading
             eyebrow="Preview"
             title={selectedRequest ? selectedRequest.document?.title ?? 'Selected request' : 'Select a request'}
@@ -299,7 +301,7 @@ export function SignatureRequestsPage({ token }: { token: string }) {
           <div className="mt-4 flex flex-wrap gap-3">
             <button
               type="button"
-              className="inline-flex min-h-12 items-center justify-center rounded-md border border-borderGold bg-transparent px-4 text-sm font-bold text-emerald hover:border-gold"
+              className={secondaryButtonClass}
               onClick={() => selectedRequest && openDocument(selectedRequest)}
               disabled={!selectedRequest}
             >
@@ -307,20 +309,22 @@ export function SignatureRequestsPage({ token }: { token: string }) {
             </button>
             <button
               type="button"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-emerald bg-emerald px-4 text-sm font-bold text-gold disabled:cursor-not-allowed disabled:opacity-60"
+              className={authCtaButtonClass + ' !w-auto px-4'}
               onClick={() => selectedRequest && startNdiSignature(selectedRequest)}
               disabled={!selectedRequest || selectedRequest.status !== 'pending' || signingRequestId === selectedRequest.id}
             >
-              <DragonHeadOutlineIcon />
+              <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full border border-gold/60 bg-[#111722]" aria-hidden="true">
+                <img className="h-full w-full scale-[1.58] object-cover" src={ndiSLogo} alt="" />
+              </span>
               {selectedRequest && signingRequestId === selectedRequest.id ? 'Waiting...' : 'Sign with NDI'}
             </button>
             <button
               type="button"
-              className="inline-flex min-h-12 items-center justify-center rounded-md border border-crimson bg-transparent px-4 text-sm font-bold text-crimson disabled:cursor-not-allowed disabled:opacity-60"
+              className="sayig-danger-button inline-flex min-h-12 items-center justify-center rounded-md border border-crimson bg-transparent px-4 text-sm font-bold text-crimson transition duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/30 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
               onClick={() => selectedRequest && declineRequest(selectedRequest)}
               disabled={!selectedRequest || selectedRequest.status !== 'pending'}
             >
-              Decline
+              <span>Decline</span>
             </button>
           </div>
         </section>

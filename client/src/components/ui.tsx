@@ -76,7 +76,7 @@ export function EmptyPreview({ title, copy, compact = false }: { title?: string;
 
 export function FieldLabel({ text, children }: { text: string; children: ReactNode }) {
   return (
-    <label className="grid gap-2 text-sm font-bold text-ink">
+    <label className="grid min-w-0 gap-2 text-sm font-bold text-ink">
       {text}
       {children}
     </label>
@@ -85,9 +85,9 @@ export function FieldLabel({ text, children }: { text: string; children: ReactNo
 
 export function PanelHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
-    <div>
+    <div className="min-w-0">
       <p className="text-xs font-black uppercase text-sage">{eyebrow}</p>
-      <h2 className="mt-1 text-xl font-bold text-ink">{title}</h2>
+      <h2 className="mt-1 break-words text-xl font-bold text-ink">{title}</h2>
     </div>
   )
 }
@@ -129,28 +129,36 @@ export function StatusPill({ active, children }: { active?: boolean; children: R
   )
 }
 
-export function RequestStatusDragon({ status }: { status: string }) {
+function getStatusTone(status: string) {
   const normalized = status.toLowerCase()
+  if (normalized === 'signed' || normalized === 'completed') return 'success'
+  if (normalized === 'declined' || normalized === 'failed' || normalized === 'rejected') return 'error'
+  return 'pending'
+}
+
+export function RequestStatusDragon({ status, variant = 'request' }: { status: string; variant?: 'document' | 'request' }) {
+  const tone = getStatusTone(status)
   const className =
-    normalized === 'signed'
+    tone === 'success'
       ? 'border-emerald bg-emerald text-gold'
-      : normalized === 'declined'
+      : tone === 'error'
         ? 'border-crimson bg-white text-crimson'
         : 'border-gold bg-white text-gold'
+  const Icon = tone === 'success' ? Check : tone === 'error' ? AlertTriangle : variant === 'document' ? FileText : Mail
 
   return (
     <span className={['grid h-10 w-10 shrink-0 place-items-center rounded-full border-2', className].join(' ')}>
-      <DragonHeadOutlineIcon compact />
+      <Icon size={18} strokeWidth={2.6} aria-hidden="true" />
     </span>
   )
 }
 
 export function RequestStatusPill({ status }: { status: string }) {
-  const normalized = status.toLowerCase()
+  const tone = getStatusTone(status)
   const className =
-    normalized === 'signed'
+    tone === 'success'
       ? 'border-emerald bg-emerald text-gold'
-      : normalized === 'declined'
+      : tone === 'error'
         ? 'border-crimson bg-white text-crimson'
         : 'border-gold bg-[#fff8df] text-emerald'
 
@@ -163,7 +171,7 @@ export function RequestStatusPill({ status }: { status: string }) {
 
 export function ProfileField({ label, value }: { label: string; value?: string }) {
   return (
-    <div>
+    <div className="min-w-0">
       <p className="text-xs font-black uppercase text-sage">{label}</p>
       <p className="mt-2 break-words text-xl font-bold text-ink">{value}</p>
     </div>
@@ -249,20 +257,20 @@ export function DragonSealMark() {
 }
 
 export const inputClass =
-  'min-h-12 w-full rounded-md border border-borderGold bg-white px-3 text-ink outline-none placeholder:text-sage/70 focus:border-brass focus:ring-2 focus:ring-emerald/20'
+  'min-h-12 w-full min-w-0 rounded-md border border-borderGold bg-white px-3 text-ink outline-none placeholder:text-sage/70 focus:border-brass focus:ring-2 focus:ring-emerald/20'
 export const uploadZoneClass =
-  'dragon-upload-zone grid gap-3 rounded-lg border border-dashed border-brass bg-[#fbf8ee] p-4'
+  'dragon-upload-zone grid min-w-0 gap-3 rounded-lg border border-dashed border-brass bg-[#fbf8ee] p-4'
 export const fileInputClass =
-  'dragon-file-input text-sm font-semibold text-sage file:mr-4 file:min-h-12 file:rounded-md file:border file:border-borderGold file:bg-white file:px-4 file:font-bold file:text-ink'
+  'dragon-file-input max-w-full min-w-0 text-sm font-semibold text-sage file:mr-4 file:min-h-12 file:rounded-md file:border file:border-borderGold file:bg-white file:px-4 file:font-bold file:text-ink'
 export const authCtaButtonClass =
-  'auth-dragon-cta inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md border border-emerald bg-emerald px-4 text-sm font-bold text-gold transition duration-200 hover:-translate-y-0.5 hover:border-brass active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70'
+  'auth-dragon-cta inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md border border-emerald bg-emerald px-4 text-sm font-bold text-gold transition duration-200 hover:-translate-y-0.5 hover:border-brass focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/70 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70'
 export const secondaryButtonClass =
-  'inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-borderGold bg-white px-4 text-sm font-bold text-ink disabled:cursor-not-allowed disabled:opacity-70'
+  'sayig-secondary-button inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-borderGold bg-white px-4 text-sm font-bold text-ink transition duration-200 hover:-translate-y-0.5 hover:border-brass hover:text-emerald focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70'
 export const smallButtonClass =
-  'inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-borderGold bg-white px-3 text-sm font-bold text-ink disabled:cursor-not-allowed disabled:opacity-50'
+  'sayig-secondary-button inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-borderGold bg-white px-3 text-sm font-bold text-ink transition duration-200 hover:-translate-y-0.5 hover:border-brass hover:text-emerald focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50'
 export const iconButtonClass =
-  'grid min-h-10 w-10 place-items-center rounded-md border border-borderGold bg-white text-gold hover:border-brass disabled:cursor-not-allowed disabled:opacity-50'
+  'sayig-icon-button grid min-h-10 w-10 place-items-center rounded-md border border-borderGold bg-white text-gold transition duration-200 hover:-translate-y-0.5 hover:border-brass hover:bg-[#fff8df] hover:text-emerald focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50'
 export const primarySegmentClass = 'min-h-12 rounded-md bg-emerald px-3 text-sm font-bold text-gold'
-export const secondarySegmentClass = 'min-h-12 rounded-md px-3 text-sm font-bold text-sage hover:text-ink'
-export const panelClass = 'rounded-lg border border-borderGold bg-parchment p-6'
+export const secondarySegmentClass = 'min-h-12 rounded-md px-3 text-sm font-bold text-sage transition hover:bg-white hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/60'
+export const panelClass = 'min-w-0 rounded-lg border border-borderGold bg-parchment p-6'
 

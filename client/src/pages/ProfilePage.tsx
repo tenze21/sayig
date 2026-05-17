@@ -14,7 +14,7 @@ export function ProfilePage({ user, savedSignatureUrl }: { user: User; savedSign
         <div>
           <h1 className="text-3xl font-bold leading-tight text-ink">{displayName}</h1>
           <p className="mt-1 text-base font-medium text-sage">{role}</p>
-          <p className="mt-2 text-sm font-bold text-gold">NDI verified · Dragon Seal enabled</p>
+          <p className="mt-2 text-sm font-bold text-gold">NDI verified · Sayig signature enabled</p>
         </div>
       </section>
 

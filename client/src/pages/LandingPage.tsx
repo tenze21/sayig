@@ -10,18 +10,18 @@ export function LandingPage() {
       <header className="sticky top-0 z-40 border-b border-brass bg-parchment/95 px-5 py-3 backdrop-blur lg:px-8">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
-            <DragonLogo size="compact" />
+            <DragonLogo size="avatar" />
             <div className="min-w-0">
               <strong className="block font-dzongkha leading-tight text-emerald">Sayig</strong>
               <span className="block truncate text-sm text-sage">Document signing</span>
             </div>
           </div>
           <nav className="flex items-center gap-2 text-sm font-bold">
-            <a className="rounded-md px-3 py-2 text-sage hover:bg-white hover:text-emerald" href="#verify">
+            <a className="sayig-secondary-button rounded-md border border-transparent px-3 py-2 text-sage transition duration-200 hover:-translate-y-0.5 hover:border-borderGold hover:bg-white hover:text-emerald focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/60" href="#verify">
               Verify
             </a>
             <Link
-              className="rounded-md border border-borderGold px-3 py-2 text-emerald hover:border-gold hover:bg-white"
+              className="sayig-secondary-button rounded-md border border-borderGold px-3 py-2 text-emerald transition duration-200 hover:-translate-y-0.5 hover:border-gold hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/60"
               to="/auth"
             >
               Sign in
@@ -50,10 +50,10 @@ export function LandingPage() {
               Create or sign in
             </Link>
             <a
-              className="inline-flex min-h-12 items-center justify-center rounded-md border border-brass bg-transparent px-5 text-sm font-bold text-[#fff8df] hover:border-gold hover:text-gold"
+              className="sayig-dark-ghost-button inline-flex min-h-12 items-center justify-center rounded-md border border-brass bg-transparent px-5 text-sm font-bold text-[#fff8df] transition duration-200 hover:-translate-y-0.5 hover:border-gold hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/70"
               href="#verify"
             >
-              Verify a document
+              <span>Verify a document</span>
             </a>
           </div>
         </div>

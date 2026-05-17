@@ -117,7 +117,7 @@ export function VerifyDocumentPage({ embedded = false }: { embedded?: boolean })
                     <Check size={42} strokeWidth={3} aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-black uppercase text-gold">Dragon-sealed verification</p>
+                    <p className="text-xs font-black uppercase text-gold">Sayig verification</p>
                     <h3 className="mt-2 text-2xl font-bold text-emerald">Valid Sayig document</h3>
                     <dl className="mt-5 grid gap-3 sm:grid-cols-2">
                       <VerificationItem
@@ -143,7 +143,7 @@ export function VerifyDocumentPage({ embedded = false }: { embedded?: boolean })
                     <X size={42} strokeWidth={3} aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-black uppercase text-emerald">Dragon seal not found</p>
+                    <p className="text-xs font-black uppercase text-emerald">Sayig signature not found</p>
                     <h3 className="mt-2 text-2xl font-bold text-crimson">Unverified Sayig document</h3>
                     <p className="mt-4 max-w-xl text-sm leading-6 text-sage">
                       This PDF does not match a Sayig verification record. Confirm that the file is the final sealed PDF and try again.

@@ -181,6 +181,69 @@ a:active::after {
   animation: dragon-eye-blink 300ms ease-out 1;
 }
 
+.auth-dragon-cta:hover,
+.auth-dragon-cta:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px rgba(212, 175, 55, 0.78),
+    0 0 0 3px rgba(212, 175, 55, 0.13);
+}
+
+.sayig-secondary-button,
+.sayig-icon-button,
+.sayig-dark-ghost-button,
+.sayig-danger-button {
+  position: relative;
+  overflow: hidden;
+}
+
+.sayig-secondary-button::before,
+.sayig-icon-button::before,
+.sayig-dark-ghost-button::before,
+.sayig-danger-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background-image: radial-gradient(circle at 50% 100%, rgba(212, 175, 55, 0.16) 0 7px, transparent 7.5px);
+  background-size: 22px 15px;
+  transform: translateX(-20px);
+  transition:
+    opacity 180ms ease,
+    transform 240ms ease;
+}
+
+.sayig-secondary-button:hover::before,
+.sayig-secondary-button:focus-visible::before,
+.sayig-icon-button:hover::before,
+.sayig-icon-button:focus-visible::before,
+.sayig-dark-ghost-button:hover::before,
+.sayig-dark-ghost-button:focus-visible::before,
+.sayig-danger-button:hover::before,
+.sayig-danger-button:focus-visible::before {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.sayig-secondary-button > *,
+.sayig-icon-button > *,
+.sayig-dark-ghost-button > *,
+.sayig-danger-button > * {
+  position: relative;
+  z-index: 1;
+}
+
+.sayig-danger-button:hover,
+.sayig-danger-button:focus-visible {
+  background-color: #fbefec;
+  box-shadow: 0 0 0 3px rgba(139, 44, 45, 0.1);
+}
+
+.sayig-dark-ghost-button:hover,
+.sayig-dark-ghost-button:focus-visible {
+  background-color: rgba(248, 246, 240, 0.08);
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.14);
+}
+
 .signature-request-cta {
   box-shadow: inset 0 0 0 0 rgba(212, 175, 55, 0);
 }

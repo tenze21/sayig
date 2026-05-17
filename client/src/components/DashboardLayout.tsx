@@ -15,7 +15,7 @@ import {
 } from './ui'
 
 export function DashboardLayout() {
-  const { user, token, savedSignatureUrl, sessionStatus, clearSession } = useAuth()
+  const { user, token, savedSignatureUrl, sessionStatus, setSessionStatus, clearSession } = useAuth()
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
     typeof window === 'undefined'
       ? false
@@ -33,6 +33,13 @@ export function DashboardLayout() {
     return () => tabletQuery.removeEventListener('change', syncTabletDefault)
   }, [])
 
+  useEffect(() => {
+    if (!sessionStatus) return undefined
+
+    const timeoutId = window.setTimeout(() => setSessionStatus(''), 3000)
+    return () => window.clearTimeout(timeoutId)
+  }, [sessionStatus, setSessionStatus])
+
   if (!user) return null
 
   return (
@@ -48,7 +55,7 @@ export function DashboardLayout() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            className="relative grid min-h-12 w-12 place-items-center rounded-md border border-transparent text-emerald hover:border-borderGold hover:bg-white"
+            className="sayig-icon-button relative grid min-h-12 w-12 place-items-center rounded-md border border-transparent text-emerald transition duration-200 hover:-translate-y-0.5 hover:border-borderGold hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment active:translate-y-0"
             aria-label="Notifications"
           >
             <Bell size={19} aria-hidden="true" />
@@ -56,7 +63,7 @@ export function DashboardLayout() {
           </button>
           <button
             type="button"
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-borderGold bg-transparent px-3 text-sm font-bold text-ink hover:border-emerald hover:bg-emerald hover:text-gold sm:px-4"
+            className="auth-dragon-cta inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-borderGold bg-transparent px-3 text-sm font-bold text-ink transition duration-200 hover:-translate-y-0.5 hover:border-emerald hover:bg-emerald hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:ring-offset-2 focus-visible:ring-offset-parchment active:translate-y-0 sm:px-4"
             onClick={clearSession}
           >
             <LogOut size={18} aria-hidden="true" />
