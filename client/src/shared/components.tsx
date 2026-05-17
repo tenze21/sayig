@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { Document, Page } from 'react-pdf'
-import { DragonLogo, EmptyPreview } from '../App'
+import { DragonLogo, EmptyPreview } from '../components/ui'
 
 type DragonButtonProps = {
   children: ReactNode
